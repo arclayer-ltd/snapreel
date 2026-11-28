@@ -25,6 +25,9 @@ final class AuthService: ObservableObject {
     @Published private(set) var session: AuthSession?
     /// Who you are, your plan and usage (`GET /api/me`), kept so the screens know your plan offline.
     @Published private(set) var me: CloudMe?
+    /// Why the last session ended by itself (Supabase or snapreel.video said it no longer exists), so the Account
+    /// screen can say so. Nil after signing in or out yourself.
+    @Published private(set) var ended: SessionEnd?
 
     var isSignedIn: Bool { session != nil }
 
@@ -42,6 +45,10 @@ final class AuthService: ObservableObject {
     }
 
     private var refreshTask: Task<AuthSession, Error>?
+    private var backoff = RefreshBackoff()
+    private var lastRefreshError: Error?
+    /// The time, for the refresh backoff (tests move it on).
+    var now: () -> Date = { Date() }
 
     private static let sessionKey = "session"
     private static let meKey = "me"
@@ -121,23 +128,43 @@ final class AuthService: ObservableObject {
         }
     }
 
-    /// Refreshes the session once, however many callers ask at the same time.
+    /// Refreshes the session once, however many callers ask at the same time. A definitive "this session or user
+    /// no longer exists" signs out here (`endSession`) and throws `.signedOut`; it is never asked again. Anything
+    /// else (offline, a server fault) keeps the session and waits a little longer each time (`RefreshBackoff`):
+    /// callers in the meantime get the same error without a request.
     @discardableResult
     func refresh() async throws -> AuthSession {
         if let refreshTask { return try await refreshTask.value }
         guard let current = session else { throw CloudError.signedOut }
+        if backoff.wait(at: now()) != nil { throw lastRefreshError ?? CloudError.offline }
         let task = Task { @MainActor () throws -> AuthSession in
             struct Body: Encodable { var refresh_token: String }
             do {
-                let data = try await self.gotrue("token", query: "grant_type=refresh_token",
-                                                 body: Body(refresh_token: current.refreshToken))
+                let (status, data) = try await self.gotrueResponse("token", query: "grant_type=refresh_token",
+                                                                   body: Body(refresh_token: current.refreshToken))
+                guard (200..<300).contains(status) else {
+                    let details = try? JSONDecoder().decode(GoTrueError.self, from: data)
+                    let message = details?.msg ?? details?.error_description ?? details?.message
+                    if let end = SessionEnd.fromRefresh(status: status, code: details?.error_code ?? details?.error,
+                                                        message: message) {
+                        self.endSession(end, of: current)
+                        throw CloudError.signedOut
+                    }
+                    throw CloudError.server(status: status, message: nil)
+                }
                 let next = try Self.session(from: data, fallbackEmail: current.email)
+                // Signed out, or into another account, while it was on its way.
+                guard self.session?.refreshToken == current.refreshToken else { throw CloudError.signedOut }
                 self.store(next)
+                self.backoff.reset()
+                self.lastRefreshError = nil
                 return next
-            } catch CloudError.auth {
-                // The refresh token was revoked or used up: sign out locally. Uploads wait for the next sign-in.
-                self.clearLocal(keepsUploads: true)
+            } catch CloudError.signedOut {
                 throw CloudError.signedOut
+            } catch {
+                self.backoff.failed(at: self.now())
+                self.lastRefreshError = error
+                throw error
             }
         }
         refreshTask = task
@@ -145,20 +172,48 @@ final class AuthService: ObservableObject {
         return try await task.value
     }
 
+    /// The session can't go on (`SessionEnd`): forget it here, with the cached plan and this iPhone's push
+    /// registration. Recordings always stay. An account that is gone takes its links and uploads with it; a
+    /// sign-in that merely ended keeps them for when the same person signs in again. Only `ending` is cleared:
+    /// a newer sign-in made meanwhile stays.
+    func endSession(_ end: SessionEnd, of ending: AuthSession? = nil) {
+        guard let current = session else { return }
+        if let ending, ending.refreshToken != current.refreshToken { return }
+        PushService.shared.forgetRegistration()
+        clearLocal(keepsUploads: end == .ended)
+        ended = end
+    }
+
     // MARK: - Signing out
 
-    /// Signs out on the server (best effort) and forgets the session here. Recordings stay.
+    /// Forgets the session here at once, then tells the server (best effort, in the background): signing out
+    /// works without a connection. Recordings stay.
     func signOut() async {
-        await PushService.shared.unregister()
-        if let session, CloudConfig.isConfigured, let url = CloudConfig.authURL?.appendingPathComponent("logout") {
-            var request = URLRequest(url: url, timeoutInterval: 10)
-            request.httpMethod = "POST"
-            request.setValue(CloudConfig.publishableKey, forHTTPHeaderField: "apikey")
-            request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
-            _ = try? await URLSession.shared.data(for: request)
-        }
+        let ending = session
+        let pushToken = PushService.shared.forgetRegistration()
         // Uploads wait and links stay with their recordings until someone else signs in (`finishSignIn`).
         clearLocal(keepsUploads: true)
+        guard let ending, CloudConfig.isConfigured else { return }
+        Task { @MainActor in await self.tellServerSignedOut(ending, pushToken: pushToken) }
+    }
+
+    /// Stops pushes to this iPhone for `ending` and ends it on Supabase, with a token refreshed for the purpose
+    /// when it ran out. Nothing is stored and failures are ignored.
+    private func tellServerSignedOut(_ ending: AuthSession, pushToken: String?) async {
+        var token: String? = ending.accessToken
+        if ending.expiresAt.timeIntervalSince(now()) < 60 {
+            struct Body: Encodable { var refresh_token: String }
+            token = nil
+            if let answer = try? await gotrueResponse("token", query: "grant_type=refresh_token",
+                                                      body: Body(refresh_token: ending.refreshToken)),
+               (200..<300).contains(answer.0) {
+                token = (try? Self.session(from: answer.1, fallbackEmail: nil))?.accessToken
+            }
+        }
+        guard let token else { return }
+        if let pushToken { try? await APIClient.shared.unregisterDevice(token: pushToken, bearer: token) }
+        struct Nothing: Encodable {}
+        _ = try? await gotrueResponse("logout", body: Nothing(), bearer: token, timeout: 10)
     }
 
     /// Forgets the session, the cached profile and this iPhone's copy of your links. Used
@@ -169,11 +224,43 @@ final class AuthService: ObservableObject {
         Keychain.remove(Self.meKey)
         session = nil
         me = nil
+        ended = nil
+        backoff.reset()
+        lastRefreshError = nil
         // Kept for the same person: uploads carry on and links show on their recordings when they sign in again.
         guard !keepsUploads else { return }
         Uploader.shared.cancelAll()
         AppEnvironment.shared.library.removeAllLinks()
         UserDefaults.standard.removeObject(forKey: Self.lastUserKey)
+    }
+
+    // MARK: - Deleting the account
+
+    enum Deletion: Equatable {
+        /// Deleted now, or snapreel.video said it was already gone.
+        case deleted
+        /// The sign-in had already ended, so the server couldn't be asked; signed out here.
+        case signedOut
+    }
+
+    /// Deletes the account on snapreel.video, then everything about it on this iPhone. When the account or its
+    /// sign-in is already gone that is the end of it too, not an error: this iPhone is signed out either way.
+    /// Throws only when snapreel.video couldn't be reached or failed, and then nothing changes here.
+    func deleteAccount() async throws -> Deletion {
+        guard session != nil else { return finishDeleting(.signedOut) }
+        await PushService.shared.unregister()
+        do {
+            try await APIClient.shared.deleteAccount()
+            return finishDeleting(.deleted)
+        } catch CloudError.signedOut {
+            return finishDeleting(ended == .accountGone ? .deleted : .signedOut)
+        }
+    }
+
+    private func finishDeleting(_ outcome: Deletion) -> Deletion {
+        PushService.shared.forgetRegistration()
+        clearLocal()
+        return outcome
     }
 
     // MARK: - Profile and plan
@@ -224,6 +311,9 @@ final class AuthService: ObservableObject {
         let next = try Self.session(from: data, fallbackEmail: nil)
         let previous = UserDefaults.standard.string(forKey: Self.lastUserKey)
         store(next)
+        ended = nil
+        backoff.reset()
+        lastRefreshError = nil
         // Someone else's links and uploads, kept since they signed out, go.
         if let previous, previous.lowercased() != next.userID.lowercased() {
             AppEnvironment.shared.library.removeAllLinks()
@@ -297,24 +387,39 @@ final class AuthService: ObservableObject {
         var message: String?
     }
 
-    /// POSTs `body` to `<SUPABASE_URL>/auth/v1/<path>` and returns the response body.
-    private func gotrue<Body: Encodable>(_ path: String, query: String? = nil, body: Body) async throws -> Data {
+    /// POSTs `body` to `<SUPABASE_URL>/auth/v1/<path>` and returns the status and body, whatever the status.
+    /// Throws only when there is no answer (`.offline` and the like) or no configuration.
+    private func gotrueResponse<Body: Encodable>(_ path: String, query: String? = nil, body: Body,
+                                                 bearer: String? = nil,
+                                                 timeout: TimeInterval = 20) async throws -> (Int, Data) {
         guard CloudConfig.isConfigured, let base = CloudConfig.authURL else { throw CloudError.notConfigured }
         var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
         components?.percentEncodedQuery = query
         guard let url = components?.url else { throw CloudError.notConfigured }
-        var request = URLRequest(url: url, timeoutInterval: 20)
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(CloudConfig.publishableKey, forHTTPHeaderField: "apikey")
+        if let bearer { request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONEncoder().encode(body)
-        let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            #if DEBUG
+            if let debugTransport {
+                let (data, response) = try await debugTransport(request)
+                return (response.statusCode, data)
+            }
+            #endif
+            let (data, response) = try await URLSession.shared.data(for: request)
+            return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
         } catch {
             throw CloudError.from(network: error)
         }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
+    /// POSTs `body` to `<SUPABASE_URL>/auth/v1/<path>` and returns the response body; a refusal becomes a
+    /// `CloudError` the sign-in screens can show.
+    private func gotrue<Body: Encodable>(_ path: String, query: String? = nil, body: Body) async throws -> Data {
+        let (status, data) = try await gotrueResponse(path, query: query, body: body)
         guard (200..<300).contains(status) else {
             let details = try? JSONDecoder().decode(GoTrueError.self, from: data)
             let code = details?.error_code ?? details?.error ?? ""
@@ -336,8 +441,21 @@ final class AuthService: ObservableObject {
     // MARK: - Debug
 
     #if DEBUG
-    /// Fixture screens: pretend to be signed in as `me` (nothing is stored or sent).
-    func debugInstall(me fixture: CloudMe?) {
+    /// Tests: answers Supabase Auth requests instead of the network.
+    var debugTransport: ((URLRequest) async throws -> (Data, HTTPURLResponse))?
+
+    /// Tests: signs in as `next` the way a real sign-in stores it (Keychain included), without the network.
+    func debugStore(_ next: AuthSession) {
+        store(next)
+        ended = nil
+        backoff.reset()
+        lastRefreshError = nil
+    }
+
+    /// Fixture screens: pretend to be signed in as `me` (nothing is stored or sent). Signed out, `ended` says
+    /// why the session ended by itself.
+    func debugInstall(me fixture: CloudMe?, ended why: SessionEnd? = nil) {
+        ended = fixture == nil ? why : nil
         if let fixture {
             session = AuthSession(accessToken: "debug", refreshToken: "debug",
                                   expiresAt: Date().addingTimeInterval(86_400),

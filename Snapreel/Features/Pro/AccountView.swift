@@ -27,6 +27,7 @@ struct AccountView: View {
                     subscriptionGroup
                     accountGroup
                 } else {
+                    if let ended = auth.ended { endedNotice(ended) }
                     signedOutCard
                 }
             }
@@ -70,6 +71,33 @@ struct AccountView: View {
     }
 
     // MARK: Signed out
+
+    /// Says why Snapreel signed out by itself: the server said the sign-in or the account no longer exists.
+    private func endedNotice(_ end: SessionEnd) -> some View {
+        HStack(alignment: .top, spacing: Space.s) {
+            Image(systemName: "person.crop.circle.badge.exclamationmark")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Color.srRedText)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("You've been signed out")
+                    .font(.srHeadline)
+                    .foregroundStyle(Color.srText)
+                Text(end == .accountGone
+                     ? "That account no longer exists on snapreel.video. Your recordings are still on this iPhone."
+                     : "Your sign-in ended on snapreel.video, for example because the account was deleted or signed out everywhere. Your recordings are still on this iPhone.")
+                    .font(.srSubheadline)
+                    .foregroundStyle(Color.srTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .srCard()
+        .accessibilityElement(children: .combine)
+    }
 
     private var signedOutCard: some View {
         VStack(spacing: Space.m) {
@@ -298,6 +326,8 @@ struct DeleteAccountSheet: View {
         case confirm
         case deleting
         case done
+        /// The sign-in had already ended (often because the account was deleted elsewhere): signed out here.
+        case ended
         case failed
 
         var id: String { rawValue }
@@ -324,6 +354,7 @@ struct DeleteAccountSheet: View {
             case .confirm, .failed: confirm
             case .deleting: deleting
             case .done: done
+            case .ended: ended
             }
         }
         .presentationDetents([.large])
@@ -443,6 +474,16 @@ struct DeleteAccountSheet: View {
     }
 
     private var done: some View {
+        finished(title: "Account deleted",
+                 text: "Your links and everything on snapreel.video are gone. Your recordings are still here, and you can keep using Snapreel without an account.")
+    }
+
+    private var ended: some View {
+        finished(title: "You're signed out",
+                 text: "This account's sign-in had already ended on snapreel.video, most often because the account was already deleted. Snapreel signed you out and removed its links from this iPhone. Your recordings are still here. If the account still exists, sign in to it and delete it again.")
+    }
+
+    private func finished(title: String, text: String) -> some View {
         VStack(spacing: Space.m) {
             ZStack {
                 Circle().fill(Color.srRedSoft)
@@ -451,10 +492,11 @@ struct DeleteAccountSheet: View {
                     .foregroundStyle(Color.srRed)
             }
             .frame(width: 72, height: 72)
-            Text("Account deleted")
+            Text(title)
                 .font(.srDisplay)
                 .foregroundStyle(Color.srText)
-            Text("Your links and everything on snapreel.video are gone. Your recordings are still here, and you can keep using Snapreel without an account.")
+                .multilineTextAlignment(.center)
+            Text(text)
                 .font(.srSubheadline)
                 .foregroundStyle(Color.srTextSecondary)
                 .multilineTextAlignment(.center)
@@ -500,11 +542,10 @@ struct DeleteAccountSheet: View {
         withAnimation(Motion.standard) { step = .deleting }
         Task { @MainActor in
             do {
-                await PushService.shared.unregister()
-                try await APIClient.shared.deleteAccount()
-                auth.clearLocal()
+                // An account or sign-in that is already gone finishes too: this iPhone is signed out either way.
+                let outcome = try await auth.deleteAccount()
                 Haptics.success()
-                withAnimation(Motion.standard) { step = .done }
+                withAnimation(Motion.standard) { step = outcome == .deleted ? .done : .ended }
             } catch {
                 let reason = (error as? CloudError)?.message ?? CloudError.offline.message
                 failure = "Your account wasn't deleted. \(reason)"

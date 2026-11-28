@@ -13,7 +13,18 @@ export async function optionalUser(req: Request): Promise<AuthUser | null> {
     const token = header.replace(/^bearer\s+/i, "").trim();
     if (!token) throw new HttpError(401, "unauthorized", "Sign in first.");
     const { data, error } = await db().auth.getUser(token);
-    if (error || !data.user) throw new HttpError(401, "unauthorized", "Your session has ended. Sign in again.");
+    if (error || !data.user) {
+      // Still a plain 401 "unauthorized" (older apps go by the status). `signedOut` tells the app the token can never
+      // work again, so it signs out instead of refreshing: the user was deleted, or the session was ended.
+      const signedOut = !error
+        ? "account_deleted"
+        : error.code === "user_not_found"
+          ? "account_deleted"
+          : error.code === "session_not_found"
+            ? "session_ended"
+            : undefined;
+      throw new HttpError(401, "unauthorized", "Your session has ended. Sign in again.", signedOut ? { signedOut } : {});
+    }
     return { id: data.user.id, email: data.user.email ?? null };
   }
   return getSessionUser();

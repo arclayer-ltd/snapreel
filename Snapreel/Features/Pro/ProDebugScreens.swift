@@ -95,6 +95,12 @@ extension DebugCatalog {
             DebugScreen("account.page.signedout", "Account [signed out]") {
                 ProDebugHost(.signedOut) { SettingsDebugHost(path: [.account]) }
             },
+            DebugScreen("account.page.ended", "Account [signed out by itself: the sign-in ended]") {
+                ProDebugHost(.sessionEnded) { SettingsDebugHost(path: [.account]) }
+            },
+            DebugScreen("account.page.gone", "Account [signed out by itself: the account is gone]") {
+                ProDebugHost(.accountGone) { SettingsDebugHost(path: [.account]) }
+            },
             DebugScreen("account.delete", "Delete account [itemised confirm]") {
                 ProDebugHost(.pro) { DeleteAccountSheet(initialStep: .confirm, onClose: {}) }
             },
@@ -106,6 +112,9 @@ extension DebugCatalog {
             },
             DebugScreen("account.delete.done", "Delete account [deleted]") {
                 ProDebugHost(.signedOut) { DeleteAccountSheet(initialStep: .done, onClose: {}) }
+            },
+            DebugScreen("account.delete.ended", "Delete account [the sign-in had already ended]") {
+                ProDebugHost(.sessionEnded) { DeleteAccountSheet(initialStep: .ended, onClose: {}) }
             },
 
             // MARK: Share links
@@ -355,16 +364,22 @@ struct ProDebugHost<Content: View>: View {
 enum CloudFixtures {
     enum Scenario {
         case signedOut
+        /// Signed out by Snapreel itself: the sign-in ended, or the account is gone, on the server.
+        case sessionEnded
+        case accountGone
         case free
         case pro
+
+        var isSignedOut: Bool { self == .signedOut || self == .sessionEnded || self == .accountGone }
     }
 
     private static let userID = "5f0c2a1e-7b3d-4c8e-9a61-2d4f8b0e3c17"
     private static var now: Date { Date() }
 
     static func install(_ scenario: Scenario, library: Library, links: Bool = true) {
-        let me: CloudMe? = scenario == .signedOut ? nil : Self.me(pro: scenario == .pro, links: links ? 5 : 0)
-        AuthService.shared.debugInstall(me: me)
+        let me: CloudMe? = scenario.isSignedOut ? nil : Self.me(pro: scenario == .pro, links: links ? 5 : 0)
+        let ended: SessionEnd? = scenario == .sessionEnded ? .ended : scenario == .accountGone ? .accountGone : nil
+        AuthService.shared.debugInstall(me: me, ended: ended)
         PurchaseService.shared.debugPlans = [
             ProPlan(id: CloudConfig.yearlyProductID, period: .year, displayPrice: "$39.99", trialDays: 7,
                     perMonth: "$3.33 a month", isPurchasable: true),
@@ -374,7 +389,7 @@ enum CloudFixtures {
         PurchaseService.shared.debugSetActive(scenario == .pro ? CloudConfig.yearlyProductID : nil,
                                               expiry: scenario == .pro ? now.addingTimeInterval(86_400 * 290) : nil)
         APIClient.shared.stub = CloudStub(pro: scenario == .pro)
-        guard links, scenario != .signedOut else { return }
+        guard links, !scenario.isSignedOut else { return }
         for link in sampleLinks { library.saveLink(link) }
         Uploader.shared.debugPhases = [
             FixtureStorage.IDs.onboardingFeedback: .uploading(0.64),

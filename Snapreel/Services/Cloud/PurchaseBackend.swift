@@ -151,6 +151,11 @@ final class LivePurchaseBackend: PurchaseBackend {
                 throw PurchaseServerError.offline
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            // The account or its sign-in is gone (snapreel.video says so, or a just-refreshed token is refused too).
+            if let end = SessionEnd.fromAPI(status: status, body: data) ?? (status == 401 && attempt > 0 ? .ended : nil) {
+                AuthService.shared.endSession(end)
+                throw PurchaseServerError.signedOut
+            }
             if (200..<300).contains(status) {
                 guard let answer = try? CloudJSON.decoder.decode(VerifyPurchaseResponse.self, from: data) else {
                     throw PurchaseServerError.unavailable

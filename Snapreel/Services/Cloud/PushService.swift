@@ -66,6 +66,15 @@ final class PushService {
         registeredToken = nil
     }
 
+    /// Forgets the token the server knew about, without asking it: the session that registered it has ended
+    /// (its device row went with a deleted account), or signing out tells the server itself. Returns it.
+    @discardableResult
+    func forgetRegistration() -> String? {
+        let token = registeredToken
+        registeredToken = nil
+        return token
+    }
+
     // MARK: - Payloads
 
     /// The `sr` dictionary of a push, if it's one of ours.

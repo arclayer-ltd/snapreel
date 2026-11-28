@@ -52,6 +52,13 @@ Server-only secrets live in Vercel env and never in git:
   - Every call sends the header `apikey: <publishable key>`. Tokens go in the Keychain, shared with no extension.
 - **The web** uses `@supabase/ssr` with cookie sessions.
 - Every owner call to our API sends `Authorization: Bearer <access_token>`. The server checks it with Supabase (`auth.getUser`).
+  A refused token is 401 `{error: "unauthorized", message}`; when Supabase says why, it also carries
+  `signedOut: "account_deleted"` (the user no longer exists) or `"session_ended"` (the session was ended), and the app
+  signs out without refreshing. A plain 401 means refresh once and try again.
+- The app signs out by itself when a refresh answers `refresh_token_not_found`, `refresh_token_already_used`,
+  `session_not_found`, `session_expired`, `user_not_found`, `user_banned` or `invalid_grant` (`SessionEnd.swift`), or
+  when a just-refreshed token gets a 401 too. No connection, 429 and 5xx keep the session; refreshes then back off
+  (2 s up to 5 min). Recordings always stay; an account that is gone takes its links and uploads with it.
 
 ## Database (Postgres, schema `public`)
 
