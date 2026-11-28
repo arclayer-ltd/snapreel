@@ -406,18 +406,21 @@ final class PurchaseTests: PurchaseTestCase {
         XCTAssertEqual(sheets, 1)
     }
 
+    private static let alicesAccount = OtherAccount(email: "a•••e@example.com")
+    private static let appleAccount = OtherAccount(apple: true)
+
     /// (d) Another Snapreel account on the same Apple Account.
     func testAnotherAccountsSubscription() async throws {
         try needsTestStore()
         service.startListening()
         await service.purchase(yearly)
         backend.decide = { item in
-            if item.token != self.bob, !item.move { throw PurchaseServerError.otherAccount(hint: "a•••e@example.com", canMove: true) }
+            if item.token != self.bob, !item.move { throw PurchaseServerError.otherAccount(Self.alicesAccount) }
             return FakeBackend.pro
         }
         backend.userID = bob
         await assertEventually("says whose") {
-            self.service.standing == .otherAccount(hint: "a•••e@example.com", canMove: true)
+            self.service.standing == .otherAccount(Self.alicesAccount)
         }
         XCTAssertFalse(service.hasLocalEntitlement, "not Pro here: the server would refuse every Pro thing")
         XCTAssertEqual(backend.sent.filter { $0.move }.count, 0, "nothing moves without asking")
@@ -444,10 +447,10 @@ final class PurchaseTests: PurchaseTestCase {
         await service.purchase(yearly)
         backend.decide = { item in
             throw item.move ? PurchaseServerError.alreadyPro("This Snapreel account already has Pro.")
-                : PurchaseServerError.otherAccount(hint: nil, canMove: true)
+                : PurchaseServerError.otherAccount(Self.appleAccount)
         }
         backend.userID = bob
-        await assertEventually("other account") { self.service.standing == .otherAccount(hint: nil, canMove: true) }
+        await assertEventually("other account") { self.service.standing == .otherAccount(Self.appleAccount) }
         await service.moveHere()
         XCTAssertEqual(service.ending, .failed("This Snapreel account already has Pro."))
         backend.decide = { _ in throw PurchaseServerError.offline }
@@ -462,10 +465,47 @@ final class PurchaseTests: PurchaseTestCase {
         await service.purchase(yearly)
         backend.failure = .offline
         backend.userID = bob
-        try await Task.sleep(nanoseconds: 1_500_000_000)
+        // The owner, 27 Nov 2026: bought for one account, signed in to another, and only a plain "can't be checked
+        // right now" with nothing to tap. It's the card now, with the same ways out, while it can't be checked.
+        await assertEventually("says it couldn't be checked") { self.service.standing == .otherAccount(.unchecked) }
         XCTAssertFalse(service.hasLocalEntitlement)
         let ending = await service.purchase(yearly)
-        guard case .failed = ending else { return XCTFail("\(ending)") }
+        XCTAssertEqual(ending, .none, "the card says it all")
+        XCTAssertEqual(service.standing, .otherAccount(.unchecked))
+        XCTAssertEqual(sheets, 1, "and Apple isn't asked for money again")
+
+        // Moving needs the server: offline, it says so and nothing changes.
+        await service.moveHere()
+        XCTAssertEqual(service.ending, .failed(CloudError.offline.message))
+        XCTAssertFalse(service.hasLocalEntitlement)
+
+        // Back online, Try again says whose it is.
+        backend.failure = nil
+        backend.decide = { item in
+            if !item.move { throw PurchaseServerError.otherAccount(Self.alicesAccount) }
+            return FakeBackend.pro
+        }
+        await service.confirmNow()
+        XCTAssertEqual(service.standing, .otherAccount(Self.alicesAccount))
+        await service.moveHere()
+        XCTAssertEqual(service.ending, .purchased)
+        XCTAssertEqual(service.standing, .subscribed)
+        XCTAssertEqual(sheets, 1)
+    }
+
+    /// Bought for an account that has since been deleted: the server gives it to whoever presents it, so the
+    /// first answer after "couldn't be checked" is Pro here, not the card.
+    func testBoughtForADeletedAccount() async throws {
+        try needsTestStore()
+        service.startListening()
+        await service.purchase(yearly)
+        backend.failure = .offline
+        backend.userID = bob
+        await assertEventually("couldn't be checked") { self.service.standing == .otherAccount(.unchecked) }
+        backend.failure = nil
+        await service.confirmNow()
+        XCTAssertEqual(service.standing, .subscribed)
+        XCTAssertTrue(service.hasLocalEntitlement)
         XCTAssertEqual(sheets, 1)
     }
 
@@ -507,11 +547,11 @@ final class PurchaseTests: PurchaseTestCase {
         try needsTestStore()
         service.startListening()
         await service.purchase(yearly)
-        backend.failure = .otherAccount(hint: "a•••e@example.com", canMove: true)
+        backend.failure = .otherAccount(Self.alicesAccount)
         backend.userID = bob
         await assertEventually("other account") { self.service.standing != .subscribed }
         await service.restoreForPaywall()
-        XCTAssertEqual(service.standing, .otherAccount(hint: "a•••e@example.com", canMove: true))
+        XCTAssertEqual(service.standing, .otherAccount(Self.alicesAccount))
         XCTAssertNotEqual(service.ending, .restoredNothing)
     }
 

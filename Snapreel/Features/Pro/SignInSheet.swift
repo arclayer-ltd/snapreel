@@ -175,6 +175,7 @@ struct SignInSheet: View {
         case .link: return "Sign in to share links"
         case .subscribe: return "Sign in to get Pro"
         case .account: return "Sign in or create an account"
+        case .otherAccount: return "Sign in to the account with Pro"
         }
     }
 
@@ -183,7 +184,20 @@ struct SignInSheet: View {
         case .link: return "A link plays in any browser, no app needed. Your account keeps track of who watched and what they said."
         case .subscribe: return "Snapreel Pro belongs to your account, so it works on snapreel.video and after a reinstall too."
         case .account: return "Your account keeps your share links, their views and comments. New to Snapreel? The same steps make one."
+        case .otherAccount(let account): return Self.otherAccountSubtitle(account)
         }
+    }
+
+    /// Where to tap for the account that has this Apple Account's Pro.
+    static func otherAccountSubtitle(_ account: OtherAccount) -> String {
+        if account.checked, account.apple {
+            let which = account.email.map { " (\($0))" } ?? ""
+            return "Pro is on the account you made with Apple\(which). Tap Continue with Apple, with the same Apple ID."
+        }
+        if let email = account.email {
+            return "Pro is on \(email). Enter that address and we'll email you a code."
+        }
+        return "Use the account you were signed in to when you subscribed. Pro switches on as soon as you're in."
     }
 
     // MARK: Start

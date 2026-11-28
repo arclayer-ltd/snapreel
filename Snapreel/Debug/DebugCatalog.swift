@@ -64,6 +64,7 @@ enum DebugCatalog {
             + browseScreens     // D: Features/Home, Library, Search
             + inboxScreens      // E: Features/Notifications, Storage, Sharing
             + proScreens        // Snapreel Pro: Features/Pro (pro., account., share.link., insights.)
+            + purchaseScreens   // Every way buying Pro can end, and Pro on another account (pro.buy., account.other.)
             + editorScreens     // Video editor: Features/Editor (edit.)
             + flowScreens       // flow.*: scripted runs the website records (Debug/DebugFlows.swift)
     }

@@ -20,6 +20,9 @@ struct AccountView: View {
                 if auth.isSignedIn {
                     profileCard
                     planCard
+                    if let other = otherAccount {
+                        OtherAccountCard(account: other, problem: moveProblem)
+                    }
                     linksGroup
                     subscriptionGroup
                     accountGroup
@@ -232,13 +235,34 @@ struct AccountView: View {
         Task { @MainActor in
             do {
                 let found = try await store.restore()
-                restoreMessage = found || auth.me?.isPro == true
-                    ? "Snapreel Pro was restored."
-                    : "No subscription was found for this Apple Account."
+                restoreMessage = Self.restoreMessage(found: found || auth.me?.isPro == true, standing: store.standing)
             } catch {
                 restoreMessage = PurchaseService.restoreProblem(error) ?? "Restore was cancelled, so nothing changed."
             }
             isRestoring = false
+        }
+    }
+
+    /// This Apple Account's Pro, when it is on a different Snapreel account and this one isn't on Pro some other way.
+    private var otherAccount: OtherAccount? {
+        guard auth.me?.isPro != true, case .otherAccount(let other) = store.standing else { return nil }
+        return other
+    }
+
+    private var moveProblem: String? {
+        if case .failed(let message) = store.ending { return message }
+        return nil
+    }
+
+    /// What Restore found. A subscription on another Snapreel account is found too: the card above says whose.
+    static func restoreMessage(found: Bool, standing: PurchaseService.Standing) -> String {
+        if found { return "Snapreel Pro was restored." }
+        switch standing {
+        case .otherAccount: return "Found it, on another Snapreel account. Sign in to that account or move Pro here, above."
+        case .confirming: return "Found it. Snapreel is switching Pro on and keeps trying by itself."
+        case .refused: return "Found it, but snapreel.video couldn't confirm it. Update Snapreel and try again."
+        case .paymentProblem: return "Apple couldn't charge your last renewal, so Pro is off. Update your payment details with Apple."
+        case .none, .subscribed, .signInNeeded: return "No subscription was found for this Apple Account."
         }
     }
 }

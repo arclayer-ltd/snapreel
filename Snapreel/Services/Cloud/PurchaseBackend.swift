@@ -7,15 +7,55 @@ enum PurchaseServerError: Error, Equatable {
     case signedOut
     /// No connection.
     case offline
-    /// The subscription is on another Snapreel account. `hint` is that account's masked address
-    /// ("r•••n@gmail.com"); `canMove` when it can be moved here.
-    case otherAccount(hint: String?, canMove: Bool)
+    /// The subscription is on another Snapreel account: which one, and whether it can be moved here.
+    case otherAccount(OtherAccount)
     /// This account already has Pro from another subscription, so this one can't be moved to it.
     case alreadyPro(String?)
     /// It didn't accept the transaction, and would say the same next time.
     case refused(String?)
     /// It had a problem of its own. Worth trying again.
     case unavailable
+}
+
+/// The Snapreel account that has this Apple Account's subscription, when it isn't the signed-in one.
+/// Whatever is known about it, the person is told which account it is (or that it couldn't be checked),
+/// and offered a way to sign in to it and a way to move Pro here.
+struct OtherAccount: Equatable {
+    /// Its masked address ("r•••s@icloud.com"), when it has a real one.
+    var email: String?
+    /// It signs in with Apple.
+    var apple: Bool
+    /// The server would move the subscription here when asked.
+    var canMove: Bool
+    /// The server said whose it is. False when it couldn't be reached: the App Store's record says the
+    /// subscription was bought while signed in to another Snapreel account, and nothing more is known.
+    var checked: Bool
+
+    init(email: String? = nil, apple: Bool = false, canMove: Bool = true, checked: Bool = true) {
+        self.email = email
+        self.apple = apple
+        self.canMove = canMove
+        self.checked = checked
+    }
+
+    /// Bought for another account, by the App Store's word; the server couldn't be asked which one.
+    static let unchecked = OtherAccount(checked: false)
+
+    /// From the server's 403 `other_account`. `hint` is the masked address, Hide My Email in words, or nil when
+    /// the account has no address (Sign in with Apple without one). `signIn` ("apple" or "email") comes from
+    /// servers since 28 Nov 2026; before that it is worked out from the hint. A server that doesn't say whether
+    /// it can be moved is asked anyway when the person wants to: it keeps its own rules.
+    init(hint: String?, signIn: String?, canMove: Bool?) {
+        let address = hint.flatMap { $0.contains("@") ? $0 : nil }
+        self.init(email: address, apple: signIn.map { $0 == "apple" } ?? (address == nil),
+                  canMove: canMove ?? true, checked: true)
+    }
+
+    /// The account in words: "r•••s@icloud.com", "your Sign in with Apple account", or nil when not known.
+    var name: String? {
+        if let email { return email }
+        return checked && apple ? "your Sign in with Apple account" : nil
+    }
 }
 
 /// The Snapreel account and server, as `PurchaseService` needs them. Tests use their own.
@@ -87,6 +127,7 @@ final class LivePurchaseBackend: PurchaseBackend {
         var message: String?
         var hint: String?
         var canMove: Bool?
+        var signIn: String?
     }
 
     func verify(signedTransaction: String, move: Bool) async throws -> CloudPlan {
@@ -122,17 +163,18 @@ final class LivePurchaseBackend: PurchaseBackend {
             }
             let failure = try? CloudJSON.decoder.decode(Failure.self, from: data)
             throw Self.error(status: status, code: failure?.error, message: failure?.message,
-                             hint: failure?.hint, canMove: failure?.canMove)
+                             hint: failure?.hint, canMove: failure?.canMove, signIn: failure?.signIn)
         }
         throw PurchaseServerError.signedOut
     }
 
     /// What an HTTP answer means for the purchase. Anything unclear is worth another try:
     /// giving up on a paid transaction is the one thing that must not happen by mistake.
-    static func error(status: Int, code: String?, message: String?, hint: String?, canMove: Bool?) -> PurchaseServerError {
+    static func error(status: Int, code: String?, message: String?, hint: String?, canMove: Bool?,
+                      signIn: String? = nil) -> PurchaseServerError {
         switch (status, code) {
         case (401, _): return .signedOut
-        case (403, "other_account"): return .otherAccount(hint: hint, canMove: canMove ?? false)
+        case (403, "other_account"): return .otherAccount(OtherAccount(hint: hint, signIn: signIn, canMove: canMove))
         case (409, "already_pro"): return .alreadyPro(message)
         case (400, "invalid_signature"), (400, "wrong_app"), (400, "unknown_product"), (400, "bad_request"):
             return .refused(message)
