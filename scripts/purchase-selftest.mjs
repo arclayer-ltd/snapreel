@@ -146,6 +146,12 @@ same(rules.maskEmail("rezan@gmail.com"), "r•••n@gmail.com", "hint: masks t
 same(rules.maskEmail("ab@x.io"), "a•••@x.io", "hint: short addresses");
 same(rules.maskEmail("k3j@privaterelay.appleid.com"), "Sign in with Apple (Hide My Email)", "hint: Hide My Email");
 same(rules.maskEmail(null), null, "hint: none");
+same(rules.signInMethod({ app_metadata: { provider: "email", providers: ["email"] }, identities: [{ provider: "email" }] }), "email", "sign-in: a code to the address");
+same(rules.signInMethod({ app_metadata: { provider: "apple", providers: ["apple"] }, identities: [{ provider: "apple" }] }), "apple", "sign-in: Sign in with Apple");
+same(rules.signInMethod({ app_metadata: { provider: "email", providers: ["email", "apple"] }, identities: [{ provider: "email" }, { provider: "apple" }] }), "apple", "sign-in: both, Apple wins (its address may be made up)");
+same(rules.signInMethod({ app_metadata: { provider: "apple" }, identities: null }), "apple", "sign-in: Apple without an identities list");
+same(rules.signInMethod({ app_metadata: null, identities: [] }), null, "sign-in: unknown");
+same(rules.signInMethod(null), null, "sign-in: no account");
 
 // ------------------------------------------------------------------------------------------------ the database
 
@@ -236,7 +242,7 @@ async function database() {
     same(await verify(a, transaction(o1, 7, mine)), "ok", "db: a purchase is stored");
     same(await pro(a), true, "db: and Pro is on");
     same(await verify(a, transaction(o1, 7, mine)), "ok", "db: sending it twice is fine");
-    same(await verify(b, transaction(o1, 7, mine)), { status: 403, code: "other_account", hint: `d•••${run.slice(-1)}@resend.dev`, canMove: true }, "db: another account is told whose it is");
+    same(await verify(b, transaction(o1, 7, mine)), { status: 403, code: "other_account", hint: `d•••${run.slice(-1)}@resend.dev`, canMove: true, signIn: "email" }, "db: another account is told whose it is, and how it signs in");
     same(await pro(b), false, "db: and gets nothing");
 
     same(await verify(a, transaction(o1, -7, mine)), "ok", "db: a missed renewal arriving late is accepted");
@@ -257,7 +263,7 @@ async function database() {
     same((await notify("REFUND_REVERSED", paid)).handled, true, "db: a reversed refund is applied");
     same(await pro(a), true, "db: and Pro is back");
 
-    same(await verify(b, transaction(o1, -2, mine), true), { status: 403, code: "other_account", hint: `d•••${run.slice(-1)}@resend.dev`, canMove: false }, "db: a lapsed transaction can't move a subscription");
+    same(await verify(b, transaction(o1, -2, mine), true), { status: 403, code: "other_account", hint: `d•••${run.slice(-1)}@resend.dev`, canMove: false, signIn: "email" }, "db: a lapsed transaction can't move a subscription");
     same(await verify(b, paid, true), "ok", "db: the person moves Pro to their other account");
     same([await pro(a), await pro(b)], [false, true], "db: Pro moved, it wasn't copied");
     same((await notify("DID_RENEW", transaction(o1, 90, mine))).handled, true, "db: the next renewal still carries the old account's token");

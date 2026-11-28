@@ -38,12 +38,37 @@ extension DebugCatalog {
                 $0.debugShow(.confirming, ending: .purchased)
             },
             purchase("pro.buy.refused", "Paywall [paid, server can't confirm]") { $0.debugShow(.refused(nil)) },
-            purchase("pro.buy.other", "Paywall [Pro is on another account]") {
-                $0.debugShow(.otherAccount(hint: "s•••y@example.com", canMove: true))
+            // Pro on another Snapreel account: always which one, a way to sign in to it and a way to move it here.
+            purchase("pro.buy.other", "Paywall [Pro is on another account, email]") {
+                $0.debugShow(.otherAccount(Self.otherEmail))
+            },
+            purchase("pro.buy.other.apple", "Paywall [Pro is on another account, Sign in with Apple, no email]") {
+                $0.debugShow(.otherAccount(Self.otherApple))
+            },
+            purchase("pro.buy.other.appleemail", "Paywall [Pro is on another account, Sign in with Apple with an email]") {
+                $0.debugShow(.otherAccount(OtherAccount(email: "r•••s@icloud.com", apple: true)))
+            },
+            purchase("pro.buy.other.unchecked", "Paywall [Pro is on another account, server not reached]") {
+                $0.debugShow(.otherAccount(.unchecked))
             },
             purchase("pro.buy.other.fixed", "Paywall [Pro is on another account, can't be moved]") {
-                $0.debugShow(.otherAccount(hint: nil, canMove: false),
+                $0.debugShow(.otherAccount(OtherAccount(email: "s•••y@example.com", canMove: false)),
                              ending: .failed("This subscription can't be moved. Sign in to the account it's on instead."))
+            },
+            account("account.other", "Account [Pro is on another account, email]") {
+                $0.debugShow(.otherAccount(Self.otherEmail))
+            },
+            account("account.other.apple", "Account [Pro is on another account, Sign in with Apple]") {
+                $0.debugShow(.otherAccount(Self.otherApple))
+            },
+            account("account.other.unchecked", "Account [Pro is on another account, server not reached]") {
+                $0.debugShow(.otherAccount(.unchecked))
+            },
+            DebugScreen("account.signin.other", "Sign in [to the account with Pro, email]") {
+                ProDebugHost(.signedOut) { SignInSheet(reason: .otherAccount(Self.otherEmail), onDone: { _ in }) }
+            },
+            DebugScreen("account.signin.other.apple", "Sign in [to the account with Pro, Sign in with Apple]") {
+                ProDebugHost(.signedOut) { SignInSheet(reason: .otherAccount(Self.otherApple), onDone: { _ in }) }
             },
             purchase("pro.buy.signin", "Paywall [this Apple Account has Pro, signed out]", .signedOut) {
                 $0.debugShow(.signInNeeded)
@@ -67,6 +92,19 @@ extension DebugCatalog {
                 $0.debugShow(.subscribed, next: CloudConfig.monthlyProductID)
             },
         ]
+    }
+
+    private static let otherEmail = OtherAccount(email: "s•••y@example.com")
+    private static let otherApple = OtherAccount(apple: true)
+
+    /// Settings › Account, signed in on Free, with this Apple Account's state set once it is up.
+    private static func account(_ id: String, _ title: String,
+                                _ show: @escaping @MainActor (PurchaseService) -> Void) -> DebugScreen {
+        DebugScreen(id, title, wait: 3.5) {
+            ProDebugHost(.free, present: { show(PurchaseService.shared) }) {
+                SettingsDebugHost(path: [.account])
+            }
+        }
     }
 
     private static func purchase(_ id: String, _ title: String, _ scenario: CloudFixtures.Scenario = .free,

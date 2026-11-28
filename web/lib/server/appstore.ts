@@ -17,6 +17,8 @@ import {
   notificationOwner,
   resolveOwner,
   shouldApply,
+  signInMethod,
+  type SignInMethod,
   statusFor,
   type StoredSubscription,
   type StoreEnvironment,
@@ -65,10 +67,10 @@ async function subscriptionOf(userId: string): Promise<StoredSubscription | null
   return data;
 }
 
-async function accountOf(userId: string): Promise<{ email: string | null } | null> {
+async function accountOf(userId: string): Promise<{ email: string | null; signIn: SignInMethod | null } | null> {
   if (!/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(userId)) return null;
   const { data, error } = await db().auth.admin.getUserById(userId);
-  if (data?.user) return { email: data.user.email ?? null };
+  if (data?.user) return { email: data.user.email ?? null, signIn: signInMethod(data.user) };
   if (!error || error.status === 404 || error.code === "user_not_found") return null; // deleted since
   throw error;
 }
@@ -88,15 +90,18 @@ async function storeSubscription(row: StoredSubscription, recorded: StoredSubscr
   if (moved.error) throw moved.error;
 }
 
+// `hint` is the masked address (or Hide My Email in words), `signIn` how that account signs in ("apple" or "email"), so
+// the app can always say which account it is and offer the right button, also when it has no address to show.
 async function otherAccount(ownerId: string, canMove: boolean): Promise<HttpError> {
-  const hint = maskEmail((await accountOf(ownerId))?.email);
+  const account = await accountOf(ownerId);
+  const hint = maskEmail(account?.email);
   return new HttpError(
     403,
     "other_account",
     hint
       ? `This Apple Account's Snapreel Pro is on another Snapreel account (${hint}).`
       : "This Apple Account's Snapreel Pro is on another Snapreel account.",
-    { hint, canMove },
+    { hint, canMove, signIn: account?.signIn ?? null },
   );
 }
 

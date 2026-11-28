@@ -26,9 +26,49 @@ final class PaywallTests: XCTestCase {
         XCTAssertEqual(stage(.confirming, isPro: true), .confirming)
         XCTAssertEqual(stage(.refused("x"), .purchased, isPro: true), .refused)
         XCTAssertEqual(stage(.signInNeeded, isSignedIn: false), .signInNeeded)
-        XCTAssertEqual(stage(.otherAccount(hint: "h", canMove: true)), .otherAccount(hint: "h", canMove: true))
+        XCTAssertEqual(stage(.otherAccount(OtherAccount(email: "h@x"))), .otherAccount(OtherAccount(email: "h@x")))
+        XCTAssertEqual(stage(.otherAccount(.unchecked)), .otherAccount(.unchecked), "not reached: the card, not the plans")
         // Pro on the server from another Apple Account wins over this one's being somebody else's.
-        XCTAssertEqual(stage(.otherAccount(hint: "h", canMove: true), isPro: true, serverIsPro: true), .active)
+        XCTAssertEqual(stage(.otherAccount(OtherAccount(email: "h@x")), isPro: true, serverIsPro: true), .active)
+    }
+
+    /// "There is no other option if I forget which account has Pro" (the owner, 27 Nov 2026). Whatever the server says,
+    /// or when it can't be reached, the card names the account (or says it couldn't check), and offers a sign-in to it.
+    func testProOnAnotherAccountAlwaysSaysWhichAndHow() {
+        let answers: [(hint: String?, signIn: String?)] = [
+            ("a•••e@example.com", nil), ("a•••e@example.com", "email"), ("r•••s@icloud.com", "apple"),
+            ("Sign in with Apple (Hide My Email)", nil), (nil, nil), (nil, "apple"),
+        ]
+        for answer in answers {
+            let account = OtherAccount(hint: answer.hint, signIn: answer.signIn, canMove: true)
+            let name = try? XCTUnwrap(account.name, "\(answer)")
+            let text = OtherAccountCard.text(account, signedInAs: "you@example.com")
+            XCTAssertTrue(text.contains(name ?? "?"), "\(answer): \(text)")
+            XCTAssertTrue(text.contains("you@example.com"))
+            XCTAssertFalse(text.contains("couldn't"), "\(answer)")
+            XCTAssertNotEqual(OtherAccountCard.signInTitle(account), "Sign in to the other account", "\(answer)")
+        }
+        XCTAssertEqual(OtherAccount(hint: nil, signIn: nil, canMove: true).name, "your Sign in with Apple account")
+        XCTAssertEqual(OtherAccountCard.signInTitle(OtherAccount(email: "a•••e@example.com")), "Sign in as a•••e@example.com")
+        XCTAssertEqual(OtherAccountCard.signInTitle(OtherAccount(apple: true)), "Sign in with Apple")
+        XCTAssertEqual(OtherAccountCard.signInTitle(OtherAccount(email: "r•••s@icloud.com", apple: true)), "Sign in with Apple")
+        XCTAssertTrue(OtherAccountCard.moveMessage(OtherAccount(email: "a•••e@example.com")).contains("a•••e@example.com"))
+
+        // Not reached: it says so, and that nothing needs buying again.
+        XCTAssertNil(OtherAccount.unchecked.name)
+        let offline = OtherAccountCard.text(.unchecked, signedInAs: nil)
+        XCTAssertTrue(offline.contains("couldn't reach snapreel.video"))
+        XCTAssertTrue(offline.contains("don't need to buy it again"))
+        XCTAssertEqual(OtherAccountCard.signInTitle(.unchecked), "Sign in to the other account")
+
+        // The sign-in sheet it opens says where to tap.
+        XCTAssertTrue(SignInSheet.otherAccountSubtitle(OtherAccount(apple: true)).contains("Continue with Apple"))
+        XCTAssertTrue(SignInSheet.otherAccountSubtitle(OtherAccount(email: "a•••e@example.com")).contains("a•••e@example.com"))
+
+        // Settings › Account › Restore found it, on another account: not "nothing found".
+        let restored = AccountView.restoreMessage(found: false, standing: .otherAccount(OtherAccount(email: "a•••e@example.com")))
+        XCTAssertFalse(restored.contains("No subscription"))
+        XCTAssertTrue(AccountView.restoreMessage(found: false, standing: .none).contains("No subscription"))
     }
 
     func testEmailAddressesThatCanGetACode() {
@@ -66,12 +106,23 @@ final class PaywallTests: XCTestCase {
     }
 
     func testWhatTheServersAnswersMean() {
-        func error(_ status: Int, _ code: String?, hint: String? = nil, canMove: Bool? = nil) -> PurchaseServerError {
-            LivePurchaseBackend.error(status: status, code: code, message: "m", hint: hint, canMove: canMove)
+        func error(_ status: Int, _ code: String?, hint: String? = nil, canMove: Bool? = nil,
+                   signIn: String? = nil) -> PurchaseServerError {
+            LivePurchaseBackend.error(status: status, code: code, message: "m", hint: hint, canMove: canMove, signIn: signIn)
         }
         XCTAssertEqual(error(401, "unauthorized"), .signedOut)
-        XCTAssertEqual(error(403, "other_account", hint: "h", canMove: true), .otherAccount(hint: "h", canMove: true))
-        XCTAssertEqual(error(403, "other_account"), .otherAccount(hint: nil, canMove: false), "a server from before hints")
+        XCTAssertEqual(error(403, "other_account", hint: "a•••e@example.com", canMove: true),
+                       .otherAccount(OtherAccount(email: "a•••e@example.com")))
+        // The live server (27 Nov 2026) sends no `signIn`: no address means Sign in with Apple, with or without Hide My Email.
+        XCTAssertEqual(error(403, "other_account", canMove: true), .otherAccount(OtherAccount(apple: true)))
+        XCTAssertEqual(error(403, "other_account", hint: "Sign in with Apple (Hide My Email)", canMove: true),
+                       .otherAccount(OtherAccount(apple: true)))
+        XCTAssertEqual(error(403, "other_account", hint: "r•••s@icloud.com", canMove: true, signIn: "apple"),
+                       .otherAccount(OtherAccount(email: "r•••s@icloud.com", apple: true)))
+        XCTAssertEqual(error(403, "other_account", hint: "a•••e@example.com", canMove: false, signIn: "email"),
+                       .otherAccount(OtherAccount(email: "a•••e@example.com", canMove: false)))
+        // A server that doesn't say is asked when the person wants to move it; it keeps its own rules.
+        XCTAssertEqual(error(403, "other_account", hint: "a•••e@example.com"), .otherAccount(OtherAccount(email: "a•••e@example.com")))
         XCTAssertEqual(error(409, "already_pro"), .alreadyPro("m"))
         XCTAssertEqual(error(400, "invalid_signature"), .refused("m"))
         // Anything unclear is tried again.

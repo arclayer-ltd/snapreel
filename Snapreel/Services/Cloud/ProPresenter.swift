@@ -40,6 +40,8 @@ enum SignInReason: Equatable {
     case subscribe
     /// "I already have an account" on Welcome, or Settings.
     case account
+    /// To the account that has this Apple Account's Pro, from "Pro is on another account".
+    case otherAccount(OtherAccount)
 }
 
 /// Shows Snapreel Pro's sheets from anywhere: over the tab shell, Settings, the player and the
@@ -95,10 +97,10 @@ enum ProPresenter {
 
     /// Signs out of the account that doesn't have this Apple Account's subscription, then into the one
     /// that does. The paywall underneath follows on its own.
-    static func switchAccount() {
+    static func switchAccount(to account: OtherAccount) {
         Task { @MainActor in
             await AuthService.shared.signOut()
-            signIn(reason: .account)
+            signIn(reason: .otherAccount(account))
         }
     }
 

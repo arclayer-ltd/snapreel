@@ -175,3 +175,25 @@ export function maskEmail(email: string | null | undefined): string | null {
   const tail = local.length > 3 ? local.slice(-1) : "";
   return `${local[0]}•••${tail}@${domain}`;
 }
+
+export type SignInMethod = "apple" | "email";
+
+/**
+ * How an account signs in, so the app can offer the right button for it ("Sign in with Apple", or a code to the
+ * address). Sign in with Apple wins when the account has both: its address may be one Apple made up.
+ */
+export function signInMethod(
+  user:
+    | { app_metadata?: { provider?: string; providers?: string[] } | null; identities?: { provider: string }[] | null }
+    | null
+    | undefined,
+): SignInMethod | null {
+  if (!user) return null;
+  const providers = new Set<string>([
+    ...(user.identities ?? []).map((i) => i.provider),
+    ...(user.app_metadata?.providers ?? []),
+    ...(user.app_metadata?.provider ? [user.app_metadata.provider] : []),
+  ]);
+  if (providers.has("apple")) return "apple";
+  return providers.size ? "email" : null;
+}

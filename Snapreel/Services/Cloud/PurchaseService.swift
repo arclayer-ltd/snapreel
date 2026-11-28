@@ -89,8 +89,8 @@ final class PurchaseService: ObservableObject {
         case confirming
         /// It has, but nobody is signed in to have it.
         case signInNeeded
-        /// It has, but on another Snapreel account. `hint` is that account's masked address.
-        case otherAccount(hint: String?, canMove: Bool)
+        /// It has, but on another Snapreel account: which one, as far as the server has said.
+        case otherAccount(OtherAccount)
         /// It has, but the server won't accept the transaction.
         case refused(String?)
         /// It ran out because Apple couldn't charge the renewal, and is still trying.
@@ -353,12 +353,11 @@ final class PurchaseService: ObservableObject {
         await reload()
         if let current = held {
             if !owns(current.transaction) || needsServer(current) {
-                let answer = await deliver(current.verification)
-                if case .other = answer { return .none } // the card for `standing` says it all
+                _ = await deliver(current.verification)
             }
-            guard owns(current.transaction) else {
-                return .failed("This Apple Account already has Snapreel Pro for another Snapreel account, and it can't be checked right now. Check your connection and try again.")
-            }
+            // Another account's, or the server couldn't say: the card for `standing` says whose it is (or that it
+            // couldn't be checked), with a way to sign in to it and a way to move Pro here. Nothing is bought twice.
+            guard owns(current.transaction) else { return .none }
             if current.transaction.productID == productID { return .alreadyYours }
         } else {
             // Pro from another Apple Account, or switched on or off since the plan was last read: the server's
@@ -756,10 +755,12 @@ final class PurchaseService: ObservableObject {
                 let confirmed = backend.serverIsPro || acceptedOwner(of: held.transaction.originalID) == backend.userID
                 switch answers[held.transaction.originalID] {
                 case .accepted: next = .subscribed
-                case .other(let hint, let canMove): next = .otherAccount(hint: hint, canMove: canMove)
+                case .other(let other): next = .otherAccount(other)
                 case .refused(let message): next = backend.serverIsPro ? .subscribed : .refused(message)
                 case .signedOut: next = .signInNeeded
-                case .later, .alreadyPro: next = !mine ? .none : backend.serverIsPro ? .subscribed : .confirming
+                // Bought for another account and the server couldn't be asked whose: said so, with what can be done.
+                case .later: next = !mine ? .otherAccount(.unchecked) : backend.serverIsPro ? .subscribed : .confirming
+                case .alreadyPro: next = !mine ? .none : backend.serverIsPro ? .subscribed : .confirming
                 case nil: next = !mine ? .none : confirmed ? .subscribed : .confirming
                 }
             }
@@ -808,7 +809,7 @@ final class PurchaseService: ObservableObject {
     /// What came of sending a transaction to the server.
     private enum Answer: Equatable {
         case accepted
-        case other(hint: String?, canMove: Bool)
+        case other(OtherAccount)
         case alreadyPro(String?)
         case refused(String?)
         case signedOut
@@ -854,7 +855,7 @@ final class PurchaseService: ObservableObject {
                 switch error {
                 case .signedOut: answer = .signedOut
                 case .offline, .unavailable: answer = .later
-                case .otherAccount(let hint, let canMove): answer = .other(hint: hint, canMove: canMove)
+                case .otherAccount(let other): answer = .other(other)
                 case .alreadyPro(let message): answer = .alreadyPro(message)
                 case .refused(let message): answer = .refused(message)
                 }

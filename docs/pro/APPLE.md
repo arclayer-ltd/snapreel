@@ -119,7 +119,7 @@ On the server, `POST /api/purchases/verify {signedTransaction, move?}` answers:
 | Answer | When | The app |
 |---|---|---|
 | 200 `{plan}` | stored, or older than what's stored | finishes the transaction |
-| 403 `other_account` `{hint, canMove}` | the subscription is on another Snapreel account; `hint` is its masked address | says whose, offers to sign in there, or to move it here |
+| 403 `other_account` `{hint, canMove, signIn}` | the subscription is on another Snapreel account; `hint` is its masked address (or Hide My Email in words, or null without one), `signIn` is `apple` or `email` | always says whose ("your Sign in with Apple account" without an address), offers a one-tap sign-in there ("Sign in with Apple" or "Sign in as r•••s@icloud.com"), and moving it here. Offline it says it couldn't check, with Try again and the same two buttons |
 | 409 `already_pro` | moving it to an account with its own running subscription | says so |
 | 400 `invalid_signature`, `wrong_app`, `unknown_product` | never Apple's for this app | keeps the transaction, says to update or write to support |
 | 401, 5xx, no answer | | keeps the transaction, tries again |

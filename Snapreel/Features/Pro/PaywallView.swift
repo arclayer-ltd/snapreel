@@ -18,7 +18,7 @@ struct PaywallView: View {
         /// Paid for; the server hasn't got it yet.
         case confirming
         /// This Apple Account's subscription is on another Snapreel account.
-        case otherAccount(hint: String?, canMove: Bool)
+        case otherAccount(OtherAccount)
         /// Paid for, and nobody signed in to have it.
         case signInNeeded
         /// The server doesn't accept the transaction.
@@ -40,8 +40,6 @@ struct PaywallView: View {
     @State private var isRestoring = false
     @State private var isSigningIn = false
     @State private var heroGone = false
-    @State private var asksAboutMoving = false
-    @State private var asksAboutSwitching = false
 
     init(reason: PaywallReason, selected: String = CloudConfig.yearlyProductID, outcome: Outcome = .none,
          continues: Bool = false, onClose: @escaping @MainActor () -> Void,
@@ -73,7 +71,7 @@ struct PaywallView: View {
         case .confirming: return .confirming
         case .signInNeeded: return .signInNeeded
         case .refused: return .refused
-        case .otherAccount(let hint, let canMove): return .otherAccount(hint: hint, canMove: canMove)
+        case .otherAccount(let other): return .otherAccount(other)
         case .none, .paymentProblem, .subscribed: break
         }
         if isPro { return justGotIt ? .welcome : .active }
@@ -146,18 +144,6 @@ struct PaywallView: View {
             case .none, .pending, .cancelled, .restoredNothing, .restoreCancelled: break
             }
         }
-        .confirmationDialog("Move Snapreel Pro to this account?", isPresented: $asksAboutMoving, titleVisibility: .visible) {
-            Button("Move Pro here") { Task { @MainActor in await store.moveHere() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Pro switches off on the other account, and its links go back to the Free limits. Your Apple subscription stays the same, and you aren't charged.")
-        }
-        .confirmationDialog("Sign in to the other account?", isPresented: $asksAboutSwitching, titleVisibility: .visible) {
-            Button("Sign out and switch") { ProPresenter.switchAccount() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("You'll sign out of \(auth.email ?? "this account") first. Your recordings stay on this iPhone, and links already shared keep working. Uploads that haven't finished stop.")
-        }
     }
 
     /// Met on the way to something (a long recording, the 26th link, a Pro setting): once Pro is on,
@@ -182,7 +168,7 @@ struct PaywallView: View {
         case .welcome: welcomeCard
         case .active: activeCard
         case .confirming: confirmingCard
-        case .otherAccount(let hint, let canMove): otherAccountCard(hint: hint, canMove: canMove)
+        case .otherAccount(let other): OtherAccountCard(account: other, problem: failure)
         case .signInNeeded: signInCard
         case .refused: refusedCard
         }
@@ -506,34 +492,10 @@ struct PaywallView: View {
         }
     }
 
-    private func otherAccountCard(hint: String?, canMove: Bool) -> some View {
-        stateCard(systemImage: "person.2.fill", title: "Pro is on another account",
-                  text: otherAccountText(hint: hint)) {
-            if case .failed(let message) = ending {
-                note(message, systemImage: "exclamationmark.circle.fill", isError: true)
-            }
-            Button("Sign in to that account") { asksAboutSwitching = true }
-                .buttonStyle(.srPrimary)
-                .disabled(isBusy)
-            if canMove {
-                Button {
-                    asksAboutMoving = true
-                } label: {
-                    HStack(spacing: Space.xs) {
-                        if store.isMoving { ProgressView() }
-                        Text(store.isMoving ? "Moving…" : "Use Pro on this account instead")
-                    }
-                }
-                .buttonStyle(.srSecondary)
-                .disabled(isBusy)
-            }
-        }
-    }
-
-    private func otherAccountText(hint: String?) -> String {
-        let whose = hint.map { "It belongs to \($0)." } ?? "It belongs to a different Snapreel account."
-        let here = auth.email.map { " You're signed in as \($0)." } ?? ""
-        return "\(whose)\(here) You don't need to buy it again."
+    /// The last try's failure, in words.
+    private var failure: String? {
+        if case .failed(let message) = ending { return message }
+        return nil
     }
 
     private var signInCard: some View {
