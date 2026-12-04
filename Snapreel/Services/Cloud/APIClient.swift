@@ -78,6 +78,8 @@ final class APIClient {
     #if DEBUG
     /// Answers requests in debug fixture screens; nothing reaches the network while set.
     var stub: CloudStub?
+    /// Tests: answers snapreel.video requests instead of the network (after the token is found, unlike `stub`).
+    var debugTransport: ((URLRequest) async throws -> (Data, HTTPURLResponse))?
     #endif
 
     // MARK: Account
@@ -170,6 +172,11 @@ final class APIClient {
         try await sendEmpty("DELETE", "devices/\(token)")
     }
 
+    /// The same, for a session that has already been signed out here: with its own token, never refreshed.
+    func unregisterDevice(token: String, bearer: String) async throws {
+        _ = try await perform("DELETE", "devices/\(token)", body: Optional<Nothing>.none, bearer: bearer)
+    }
+
     func verifyPurchase(signedTransaction: String) async throws -> CloudPlan {
         let response: VerifyPurchaseResponse = try await send("POST", "purchases/verify",
                                                               body: VerifyPurchaseRequest(signedTransaction: signedTransaction))
@@ -202,13 +209,19 @@ final class APIClient {
         _ = try await perform(method, path, body: body)
     }
 
-    private func perform<Body: Encodable>(_ method: String, _ path: String, body: Body?) async throws -> Data {
+    /// Sends the request with the session's token. A 401 that says why (`SessionEnd.fromAPI`) signs out at once; a
+    /// plain 401 refreshes the token and tries once more, and signs out when the fresh token is refused too. With
+    /// `bearer`, that token is used as it is and nothing is refreshed or signed out.
+    private func perform<Body: Encodable>(_ method: String, _ path: String, body: Body?,
+                                          bearer: String? = nil) async throws -> Data {
         #if DEBUG
         if let stub { return try stub.answer(method, path) }
         #endif
         guard CloudConfig.isConfigured else { throw CloudError.notConfigured }
         let auth = AuthService.shared
-        var token = try await auth.validAccessToken()
+        var ending = auth.session
+        var token: String
+        if let bearer { token = bearer } else { token = try await auth.validAccessToken() }
         let bodyData = try body.map { try CloudJSON.encoder.encode($0) }
         for attempt in 0..<2 {
             var request = URLRequest(url: CloudConfig.apiBaseURL.appendingPathComponent(path))
@@ -221,19 +234,38 @@ final class APIClient {
             }
             let (data, response): (Data, URLResponse)
             do {
+                #if DEBUG
+                if let debugTransport {
+                    let answer = try await debugTransport(request)
+                    data = answer.0
+                    response = answer.1
+                } else {
+                    (data, response) = try await session.data(for: request)
+                }
+                #else
                 (data, response) = try await session.data(for: request)
+                #endif
             } catch {
                 throw CloudError.from(network: error)
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if let end = SessionEnd.fromAPI(status: status, body: data) {
+                if bearer == nil { auth.endSession(end, of: ending) }
+                throw CloudError.signedOut
+            }
             switch status {
             case 200..<300:
                 return data
+            case 401 where bearer != nil:
+                throw CloudError.signedOut
             case 401 where attempt == 0:
+                // Throws `.signedOut` (and has signed out) when Supabase says the session is gone.
                 token = try await auth.refresh().accessToken
+                ending = auth.session
                 continue
             case 401:
-                auth.clearLocal(keepsUploads: true)
+                // A token that was just refreshed is refused too: the account or its sign-in is gone here.
+                auth.endSession(.ended, of: ending)
                 throw CloudError.signedOut
             case 402:
                 let details = try? CloudJSON.decoder.decode(APIErrorBody.self, from: data)
