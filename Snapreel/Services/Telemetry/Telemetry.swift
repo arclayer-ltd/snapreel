@@ -13,7 +13,8 @@ struct TelemetryKeys: Equatable {
     static let postHogHostName = "SnapreelPostHogHost"
     static let sentryDSNName = "SnapreelSentryDSN"
 
-    static let none = TelemetryKeys()
+    /// No keys: both SDKs stay off. (Not `.none`, which an optional parameter would read as nil.)
+    static let empty = TelemetryKeys()
 
     init(postHogKey: String? = nil, postHogHost: String? = nil, sentryDSN: String? = nil) {
         self.postHogKey = Self.clean(postHogKey)

@@ -7,8 +7,8 @@ import XCTest
 final class TelemetryTests: XCTestCase {
     private var defaults: UserDefaults!
     private var suiteName = ""
-    private let keys = TelemetryKeys(postHogKey: "phc_test", postHogHost: "https://eu.i.posthog.com",
-                                     sentryDSN: "https://public@o0.ingest.sentry.io/0")
+    private let keys = TelemetryKeys(postHogKey: "phc_test", postHogHost: "https://us.i.posthog.com",
+                                     sentryDSN: "https://public@o0.ingest.us.sentry.io/0")
 
     override func setUp() {
         super.setUp()
@@ -79,7 +79,7 @@ final class TelemetryTests: XCTestCase {
     }
 
     func testNoKeysMeansNothingStarts() {
-        let (telemetry, backend) = make(keys: .none)
+        let (telemetry, backend) = make(keys: .empty)
         telemetry.start()
         telemetry.setConsent(true)
         telemetry.track(.appOpened)
@@ -101,7 +101,7 @@ final class TelemetryTests: XCTestCase {
     }
 
     func testCrashReportsOnlyBuildSendsNoEvents() {
-        let (telemetry, backend) = make(keys: TelemetryKeys(sentryDSN: "https://public@o0.ingest.sentry.io/0"))
+        let (telemetry, backend) = make(keys: TelemetryKeys(sentryDSN: "https://public@o0.ingest.us.sentry.io/0"))
         telemetry.start()
         telemetry.track(.appOpened)
         XCTAssertTrue(telemetry.isRunning)
@@ -130,11 +130,11 @@ final class TelemetryTests: XCTestCase {
         XCTAssertFalse(TelemetryKeys(postHogKey: "not-a-key").hasPostHog)
         XCTAssertFalse(TelemetryKeys(sentryDSN: "http://insecure@example.com/1").hasSentry)
         let filled = TelemetryKeys(info: [TelemetryKeys.postHogKeyName: "phc_abc",
-                                          TelemetryKeys.postHogHostName: "https://eu.i.posthog.com",
+                                          TelemetryKeys.postHogHostName: "https://us.i.posthog.com",
                                           TelemetryKeys.sentryDSNName: "https://key@o1.ingest.de.sentry.io/2"])
         XCTAssertTrue(filled.hasPostHog)
         XCTAssertTrue(filled.hasSentry)
-        XCTAssertEqual(filled.postHogHost, "https://eu.i.posthog.com")
+        XCTAssertEqual(filled.postHogHost, "https://us.i.posthog.com")
     }
 
     func testThisBuildHasNoKeys() {
