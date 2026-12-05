@@ -62,9 +62,10 @@ struct SharedBadge: View {
 
     private var label: String {
         switch state {
-        case .creating, .preparing: return "Preparing link"
-        case .uploading(let value): return "Uploading \(Int((value * 100).rounded()))%"
-        case .waitingForNetwork(let value): return "Waiting · \(Int((value * 100).rounded()))%"
+        case .creating: return "Making link"
+        case .preparing: return "Uploading"
+        case .uploading(let value): return "Uploading \(UploadText.percent(value))"
+        case .waitingForNetwork(let value): return "Waiting · \(UploadText.percent(value))"
         case .finishing: return "Finishing upload"
         case .failed: return "Upload stopped"
         case .ready, .notShared: return link.sharedLabel
@@ -136,6 +137,8 @@ struct LinkProgressBar: View {
     var label = "Upload progress"
     /// Read out instead of a percentage ("3 of 25").
     var valueText: String? = nil
+    /// Off in the share-link sheet: there a stalled animation left the bar half full under "100%" (build 203).
+    var animated = true
 
     var body: some View {
         GeometryReader { proxy in
@@ -146,35 +149,45 @@ struct LinkProgressBar: View {
             }
         }
         .frame(height: 6)
-        .animation(Motion.standard, value: fraction)
+        .animation(animated ? Motion.standard : nil, value: fraction)
         .accessibilityElement()
         .accessibilityLabel(label)
-        .accessibilityValue(valueText ?? "\(Int((fraction * 100).rounded())) percent")
+        .accessibilityValue(valueText ?? "\(UploadText.percentNumber(fraction)) percent")
     }
 }
 
 /// What an upload's numbers say, the same in the share-link sheet and the uploads list.
 enum UploadText {
-    /// "Preparing 42%".
-    static func preparing(_ progress: UploadProgress?) -> String {
-        guard let progress, let prepared = progress.prepared else { return "Preparing the video" }
-        if progress.isPaused { return "Preparing paused at \(percent(prepared))" }
-        return "Preparing \(percent(prepared))"
+    /// While the link is being made. After a few seconds it says it is still trying: on a bad connection the request
+    /// goes again by itself (`TransportRetry`), and a bare spinner for 10 s looks stuck.
+    static func creating(since: Date?, now: Date) -> String {
+        guard let since, now.timeIntervalSince(since) >= 5 else { return "Asking snapreel.video for a link…" }
+        return "Still trying to reach snapreel.video. The connection is slow…"
     }
 
-    /// "12 MB of about 73 MB sent · About 3 min left": what is ready goes up while the rest is being made.
-    static func preparingDetail(_ progress: UploadProgress?) -> String? {
+    /// "Uploading 42%": one number from Copy link to Ready, while the web copy is made and while it is sent. It is the
+    /// bar's number (`fraction`) and the bytes' under it (sent ÷ everything to send: poster, preview and video), and it
+    /// never says 100% before the link is ready (owner, build 203: "Preparing" went to 100%, then "Uploading" did too).
+    static func title(_ progress: UploadProgress?) -> String {
+        guard let progress, let fraction = fraction(progress) else { return "Uploading" }
+        if progress.isPaused { return "Paused at \(percent(fraction))" }
+        return "Uploading \(percent(fraction))"
+    }
+
+    /// The bar: nil (a spinner) until there is a size to measure against.
+    static func fraction(_ progress: UploadProgress?) -> Double? {
+        guard let progress, progress.totalBytes > 0 else { return nil }
+        return progress.fraction
+    }
+
+    /// "12 MB of about 73 MB sent · About 3 min left". "About" while the web copy is still being made; the time left is
+    /// the longer of making it and sending it.
+    static func detail(_ progress: UploadProgress?) -> String? {
         guard let progress else { return nil }
         var parts: [String] = []
         if progress.sentBytes > 0, progress.totalBytes > 0 { parts.append(progress.bytesLabel + " sent") }
-        if !progress.isPaused, let seconds = progress.preparingSecondsLeft { parts.append(UploadProgress.timeLeft(seconds)) }
+        if !progress.isPaused, let seconds = progress.overallSecondsLeft { parts.append(UploadProgress.timeLeft(seconds)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    /// "45 MB of 73 MB · About 2 min left".
-    static func uploadingDetail(_ progress: UploadProgress?) -> String? {
-        guard let progress, progress.totalBytes > 0 else { return nil }
-        return [progress.bytesLabel, progress.timeLabel].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func waitingDetail(_ progress: UploadProgress?) -> String? {
@@ -210,7 +223,10 @@ enum UploadText {
     /// Under every stopped upload: the recording is safe, and what to do.
     static let failureHelp = "Your recording is safe on this iPhone. If the upload keeps stopping, write to support@snapreel.video."
 
-    private static func percent(_ value: Double) -> String { "\(Int((min(1, max(0, value)) * 100).rounded()))%" }
+    /// Whole percent, rounded down: 99.6% is not yet 100%.
+    static func percent(_ value: Double) -> String { "\(percentNumber(value))%" }
+
+    static func percentNumber(_ value: Double) -> Int { Int((min(1, max(0, value)) * 100).rounded(.down)) }
 }
 
 /// Text helpers for the Pro screens.

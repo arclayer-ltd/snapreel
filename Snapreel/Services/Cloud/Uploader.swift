@@ -392,7 +392,7 @@ final class Uploader: ObservableObject {
         progress.prepared = job.stage == .preparing ? job.prepared : nil
         progress.totalBytes = job.totalBytes
         progress.isEstimate = job.stage == .preparing
-        if job.stage == .preparing, job.estimatedBytes == nil || (job.prepared ?? 0) < 0.1 {
+        if job.stage == .preparing, job.estimatedBytes == nil || (job.prepared ?? 0) < UploadJob.estimateShownFrom {
             // Only the poster and preview are known ("42 KB of about 42 KB"), or the first seconds of the web copy
             // don't say much about its size yet ("of about 75 MB", then 27).
             progress.totalBytes = 0
@@ -976,7 +976,7 @@ final class Uploader: ObservableObject {
             return
         }
         if let error = result.error, result.status == 0 {
-            wait(id, for: CloudError.from(network: error) == .offline ? .network : .temporary(0))
+            wait(id, for: CloudError.from(network: error).isNoAnswer ? .network : .temporary(0))
             return
         }
         switch UploadAnswer.classify(status: result.status, body: result.body) {
@@ -1187,7 +1187,7 @@ final class Uploader: ObservableObject {
             return handle(WebExport.Failure.cannotRead, for: id)
         }
         switch (error as? CloudError) ?? CloudError.from(network: error) {
-        case .offline: wait(id, for: .network)
+        case .offline, .unreachable: wait(id, for: .network)
         case .signedOut, .notConfigured: break
         case .limit(let reason): fail(id, CloudError.limit(reason).message)
         case .notFound: fail(id, "This link was deleted, so the upload stopped. Copy link makes a new one.")
@@ -1278,8 +1278,9 @@ final class Uploader: ObservableObject {
             samples.append((now, video.fraction))
             samples.removeAll { now.timeIntervalSince($0.time) > 60 }
             preparedSamples[id] = samples
+            job.estimatedBytes = UploadJob.nextEstimate(previous: job.estimatedBytes, previousFraction: job.prepared,
+                                                        new: video.estimatedBytes, fraction: video.fraction)
             job.prepared = video.fraction
-            job.estimatedBytes = video.estimatedBytes
             set(&job, .video) {
                 if $0.copyID != video.copyID {
                     // A copy started over: nothing sent before belongs to it.

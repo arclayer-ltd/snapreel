@@ -159,6 +159,20 @@ struct UploadJob: Codable, Hashable {
 
     var confirmedBytes: Int64 { parts.reduce(0) { $0 + $1.sentBytes } }
 
+    /// The web copy's size estimate is shown from a tenth of the way on: before that it says little ("of about 75 MB",
+    /// then 27).
+    static let estimateShownFrom = 0.1
+
+    /// The next estimate of the web copy's size. Once shown it only grows while the copy is being made, so the share
+    /// link's one percentage doesn't go backwards when the encoder revises it; the exact size replaces it at the end.
+    /// A copy that started over (its fraction went back) starts its estimate over too.
+    static func nextEstimate(previous: Int64?, previousFraction: Double?, new: Int64, fraction: Double) -> Int64 {
+        guard let previous, let previousFraction, previousFraction >= estimateShownFrom, fraction >= previousFraction else {
+            return new
+        }
+        return max(previous, new)
+    }
+
     /// The bytes a person waits for: everything but a web copy that isn't written yet.
     var isActive: Bool { stage == .preparing || stage == .uploading || stage == .finishing }
 
@@ -272,6 +286,9 @@ struct UploadProgress: Equatable {
         guard totalBytes > 0 else { return 0 }
         return min(0.99, Double(sentBytes) / Double(totalBytes))
     }
+
+    /// The longer of making the rest of the web copy and sending the rest.
+    var overallSecondsLeft: Double? { [preparingSecondsLeft, secondsLeft].compactMap { $0 }.max() }
 
     var secondsLeft: Double? {
         guard let rate, rate > 1_000, totalBytes > sentBytes else { return nil }

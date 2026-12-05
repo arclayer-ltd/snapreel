@@ -41,8 +41,9 @@ struct ShareLinkSheet: View {
                 }
                 .padding(.horizontal, Space.gutter)
                 .padding(.bottom, Space.l)
-                // Not on every percent: the numbers would cross-fade.
-                .animation(Motion.standard, value: stateKind)
+                // No animation of the state changes: in build 203 the Ready card faded in, then stood empty while the
+                // sheet stayed open, the way the bar stood half full under "100%" and the sheet once froze at
+                // "Preparing 0%". Whatever stalls those animations on iOS 16, a card that only appears needs none.
             }
             // Kept under the scrolling part, so at half height they sit above the home bar (they were under it).
             if link != nil {
@@ -180,7 +181,19 @@ struct ShareLinkSheet: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.m, style: .continuous).strokeBorder(Color.srLine, lineWidth: 1))
     }
 
-    @ViewBuilder private var statusCard: some View {
+    /// The card for the state. A new state replaces it at once, with no fade (see `body`), so the card for the state
+    /// is always the one on screen and fully drawn.
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            statusContent
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .id(stateKind)
+        .transition(.identity)
+        .transaction { $0.animation = nil }
+    }
+
+    @ViewBuilder private var statusContent: some View {
         switch state {
         case .notShared:
             statusRow(systemImage: "link", tint: .srRed, title: "Not shared yet",
@@ -188,30 +201,35 @@ struct ShareLinkSheet: View {
             Button("Copy link") { ShareLinks.shared.copyLink(videoID) }
                 .buttonStyle(.srPrimary)
         case .creating:
-            HStack(spacing: Space.s) {
-                ProgressView()
-                Text("Asking snapreel.video for a link…")
-                    .font(.srSubheadline)
-                    .foregroundStyle(Color.srTextSecondary)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                HStack(spacing: Space.s) {
+                    ProgressView()
+                    Text(UploadText.creating(since: links.creatingSince[videoID], now: context.date))
+                        .font(.srSubheadline)
+                        .foregroundStyle(Color.srTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .srCard()
         case .preparing:
+            // The same title, bar and bytes as while uploading: one percentage from Copy link to Ready.
             let progress = uploader.progress(for: videoID)
-            progressCard(title: UploadText.preparing(progress), fraction: progress?.prepared,
-                         detail: UploadText.preparingDetail(progress), retry: progress?.retry,
-                         message: "Making a web copy. Keep Snapreel open until this part is done. Paste the link now: it plays once the upload is done.")
+            progressCard(title: UploadText.title(progress), fraction: UploadText.fraction(progress),
+                         detail: UploadText.detail(progress), retry: progress?.retry,
+                         message: "Making a web copy and sending it. Keep Snapreel open until the web copy is made. Paste the link now: it plays once the upload is done.")
         case .uploading(let fraction):
             let progress = uploader.progress(for: videoID)
-            progressCard(title: "Uploading \(Int((fraction * 100).rounded()))%", fraction: fraction,
-                         detail: UploadText.uploadingDetail(progress), retry: progress?.retry,
+            progressCard(title: progress.map { UploadText.title($0) } ?? "Uploading \(UploadText.percent(fraction))",
+                         fraction: UploadText.fraction(progress) ?? fraction,
+                         detail: UploadText.detail(progress), retry: progress?.retry,
                          message: "You can leave Snapreel or lock your iPhone: the upload carries on. The link plays once it's done.")
         case .waitingForNetwork(let fraction):
             VStack(alignment: .leading, spacing: Space.s) {
                 statusRow(systemImage: "wifi.slash", tint: .srTextSecondary, title: "Waiting for a connection",
                           message: "What is sent is kept. The upload carries on by itself when you're back online.")
-                LinkProgressBar(fraction: fraction)
+                LinkProgressBar(fraction: fraction, animated: false)
                 if let detail = UploadText.waitingDetail(uploader.progress(for: videoID)) {
                     Text(verbatim: detail)
                         .font(.srFootnote.monospacedDigit())
@@ -221,7 +239,8 @@ struct ShareLinkSheet: View {
             .padding(Space.m)
             .srCard()
         case .finishing:
-            progressCard(title: "Almost there", fraction: 1, message: "Checking the files on snapreel.video.")
+            // Everything is sent, but the link isn't ready until snapreel.video has checked it: not a full bar yet.
+            progressCard(title: "Almost there", fraction: 0.99, message: "Checking the files on snapreel.video.")
         case .ready:
             statusRow(systemImage: "checkmark.circle.fill", tint: .srRed, title: "Ready to watch",
                       message: "Anyone with the link can watch in a browser. No app or account needed.")
@@ -271,7 +290,7 @@ struct ShareLinkSheet: View {
                 Spacer()
                 if fraction == nil { ProgressView() }
             }
-            if let fraction { LinkProgressBar(fraction: fraction) }
+            if let fraction { LinkProgressBar(fraction: fraction, animated: false) }
             if let detail {
                 Text(verbatim: detail)
                     .font(.srFootnote.weight(.medium).monospacedDigit())

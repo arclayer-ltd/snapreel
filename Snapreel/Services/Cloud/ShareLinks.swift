@@ -38,7 +38,15 @@ final class ShareLinks: ObservableObject {
     static let shared = ShareLinks()
 
     /// Links being created right now.
-    @Published private(set) var creating: Set<UUID> = []
+    @Published private(set) var creating: Set<UUID> = [] {
+        didSet {
+            for id in creating where creatingSince[id] == nil { creatingSince[id] = Date() }
+            for id in Array(creatingSince.keys) where !creating.contains(id) { creatingSince[id] = nil }
+        }
+    }
+    /// When each link being created was asked for: the sheet says so when it takes long (the request is being sent
+    /// again on a bad connection, see `TransportRetry`).
+    private(set) var creatingSince: [UUID: Date] = [:]
     /// Why creating a link failed, until the next try.
     @Published private(set) var createErrors: [UUID: String] = [:]
 

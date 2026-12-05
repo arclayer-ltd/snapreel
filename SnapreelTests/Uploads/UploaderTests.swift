@@ -565,7 +565,7 @@ final class UploaderTests: XCTestCase {
         start(uploader)
         await until("the poster") { going != nil }
         XCTAssertEqual(uploader.progress(for: id)?.totalBytes, 0)
-        XCTAssertNil(UploadText.preparingDetail(uploader.progress(for: id)))
+        XCTAssertNil(UploadText.detail(uploader.progress(for: id)))
         going?.resume()
         await untilEnded(uploader)
         expectDone(uploader)
