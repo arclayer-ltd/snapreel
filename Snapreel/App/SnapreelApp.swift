@@ -18,6 +18,7 @@ struct SnapreelApp: App {
         .onChange(of: scenePhase) { phase in
             guard phase == .active, environment.debugScreenID == nil else { return }
             AppLifecycle.becameActive(library: environment.library, settings: environment.settings)
+            Telemetry.track(.appOpened)
         }
     }
 }
@@ -108,6 +109,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        // Usage analytics and crash reports, first so a crash at launch is caught. Only with the Settings switch
+        // on and keys in the build (TestFlight and App Store builds); never for screenshot fixtures or unit tests.
+        let isFixture = ProcessInfo.processInfo.arguments.contains("-screen")
+        Telemetry.shared.start(allowed: !isFixture && !Telemetry.isRunningTests)
         // Share-link uploads that still need Snapreel (must be registered before launching ends).
         UploadBackground.register()
         Task { @MainActor in

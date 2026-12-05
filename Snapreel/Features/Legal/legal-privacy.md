@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 20 November 2026
+Last updated: 6 December 2026
 
 This policy explains how Snapreel, the iPhone app and the website at snapreel.video, handles your information. The short answer: your recordings stay on your iPhone, unless you choose to share one as a link.
 
@@ -19,6 +19,7 @@ Under data protection laws such as the EU and UK General Data Protection Regulat
 - If you share a recording as a link, you need an account, and that recording is uploaded to snapreel.video until you stop sharing it.
 - We don't sell your information, show ads, or track you across other companies' apps and websites.
 - The people who watch your links are counted with a cookie that only snapreel.video uses.
+- The app sends anonymous usage statistics and crash reports, which never include your recordings or what you typed. You can turn them off in **Settings › Privacy**.
 
 ## What stays on your iPhone
 
@@ -85,6 +86,19 @@ We email you sign-in codes and, unless you turn them off, alerts when someone wa
 
 While you record your screen, Snapreel shows a card with the time on your Lock Screen. When a screen recording ends while Snapreel is in the background, Snapreel sends our server the card's push code (a random code Apple makes for that one card) and how long the recording ran, so Apple's push service can stop the card. The server passes them on and keeps nothing. Nothing about your recording is sent.
 
+## Usage statistics and crash reports
+
+To find out which features people use and to fix crashes, the app sends us a few anonymous facts through two services, PostHog (usage) and Sentry (crashes and errors). You can turn both off at once with **Share anonymous usage and crash data** in **Settings › Privacy**; from then on the app sends neither.
+
+What the app sends:
+
+- **Usage**: that the app was opened, a recording was started or saved (its kind, camera, screen or voice, and a rough length such as "1 to 5 minutes"), an edit was saved, a link was made, the Snapreel Pro offer was shown (and why), a purchase was started, finished or not finished (the plan, and whether it was cancelled), and that you signed in (with Apple or email), signed out or deleted your account. Each comes with a random ID made on your iPhone, the app version, your iPhone model and iOS version.
+- **Crash reports**: when the app crashes or hits an error, what the app was doing in its own code at that moment, the app version, your iPhone model and iOS version, and a small sample of how long some tasks took. Before a report leaves your iPhone, email addresses, sign-in codes, web addresses and file names are taken out of it.
+
+They never include your recordings, titles, notes, transcripts, folders, tags or links, your name or email address, or your Snapreel account. They aren't linked to your account, aren't used for advertising, and aren't shared with anyone else.
+
+The website at snapreel.video uses the same services: PostHog counts page views (the page's address without any link codes, the browser and device type, and the website you came from) and Sentry reports errors on the site. The site stores nothing on your device for this, no cookie and nothing else, so each visit counts as new.
+
 ## Permissions
 
 Snapreel asks for a permission only when a feature needs it. You can change your answer at any time in the Settings app.
@@ -101,6 +115,7 @@ Screen recording uses the broadcast feature built into iOS. You start and stop i
 
 - **To provide Snapreel to you** (performing our agreement with you, the terms of use): your account and sign-in, hosting and showing the recordings you share, comments and reactions, alerts, and Snapreel Pro. Without your email address we can't create an account; everything else in an account is optional.
 - **To count views and show link owners who watched, and to keep Snapreel safe** (our legitimate interests, and the owner's, in useful statistics and in a service free of spam and abuse): the viewer cookie, view records, rate limits, blocks, reports and security records. You can object to this; write to us.
+- **To see how Snapreel is used and to fix crashes** (our legitimate interest in a working app that improves): the anonymous usage statistics and crash reports above. Turn them off in **Settings › Privacy** at any time.
 - **To follow the law** (legal obligation): for example keeping records we must keep, or answering a valid request from a court or authority.
 - **With your consent**: push notifications and the iPhone permissions above, which you can turn off at any time.
 
@@ -114,13 +129,15 @@ We use these companies to run Snapreel. They act on our instructions, under data
 - **Vercel** (Vercel Inc., United States) – hosts snapreel.video and its servers, in the United States, with a worldwide network that delivers pages.
 - **Resend** (United States) – sends our emails, such as sign-in codes and alerts, from the United States.
 - **Hostinger** (Hostinger International Ltd., Cyprus) – our domain's name servers and the support@snapreel.video mailbox.
+- **PostHog** (PostHog Inc., United States) – the anonymous usage statistics from the app and page views on snapreel.video, stored in the United States.
+- **Sentry** (Functional Software Inc., United States) – crash and error reports from the app and snapreel.video, stored in the United States.
 - **Apple** – Sign in with Apple, push notifications and App Store payments. For payments and its own services, Apple is responsible for your information under Apple's privacy policy.
 
 We may also disclose information if the law requires it, to protect people from harm, or to deal with illegal content, for example by reporting child sexual abuse material to the authorities. If Snapreel is ever transferred to someone else, your information would go with it under this policy, and we'd tell you first.
 
 ## International transfers
 
-We run Snapreel from Bangladesh, and our providers store your information in the United States. If you're in the European Economic Area, the United Kingdom or Switzerland, your information is protected in transfer as follows: Vercel and Resend are certified under the EU-US Data Privacy Framework and its UK extension, and Supabase uses the European Commission's Standard Contractual Clauses, with the UK Addendum, in its data processing terms. Hostinger is a company in the EU. Write to us for a copy of the safeguards.
+We run Snapreel from Bangladesh, and our providers store your information in the United States. If you're in the European Economic Area, the United Kingdom or Switzerland, your information is protected in transfer as follows: Vercel and Resend are certified under the EU-US Data Privacy Framework and its UK extension, and Supabase uses the European Commission's Standard Contractual Clauses, with the UK Addendum, in its data processing terms. Hostinger is a company in the EU. PostHog and Sentry use the Standard Contractual Clauses, with the UK Addendum, in their data processing terms. Write to us for a copy of the safeguards.
 
 ## How long we keep it
 
@@ -135,6 +152,7 @@ We run Snapreel from Bangladesh, and our providers store your information in the
 - **Reports**: until the reported link is deleted, plus its 30-day removal notice.
 - **Emails to support**: until your question is resolved, and then for up to a year.
 - **Logs kept by our hosting providers**, which can include internet addresses: up to 30 days.
+- **Usage statistics**: up to 1 year. **Crash and error reports**: up to 90 days.
 - **Viewer cookies**: up to a year in the viewer's browser (12 hours for a password cookie), or until the viewer clears them.
 
 ## Security
@@ -148,6 +166,7 @@ Information travels to and from snapreel.video over encrypted connections (HTTPS
 - Turn alerts about viewers and comments off in **Settings › Notifications**, or with the link in any alert email.
 - Delete your account in **Settings › Account › Delete account**, or on the web dashboard at snapreel.video. This deletes your links and everything on snapreel.video and your sign-in, and revokes Sign in with Apple. It doesn't cancel an App Store subscription: cancel that in the Settings app › your name › Subscriptions.
 - **Settings › Storage › Delete all my data** removes everything Snapreel keeps on your iPhone.
+- Turn off usage statistics and crash reports in **Settings › Privacy**.
 
 Depending on where you live, you also have the right to ask us for a copy of your information (including in a portable format), to correct it, to delete it, to restrict or object to how we use it, and to withdraw consent at any time. Write to [support@snapreel.video](mailto:support@snapreel.video); we'll answer within a month and won't charge you. We may need to check that the request comes from you.
 

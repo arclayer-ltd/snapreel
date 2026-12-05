@@ -41,6 +41,15 @@ final class AppSettings: ObservableObject {
     // Notifications: one toggle per kind, default on.
     @Published private(set) var notificationToggles: [NotificationKind: Bool]
 
+    // Privacy: "Share anonymous usage and crash data" (Settings › Privacy), on until turned off. Turning it
+    // off stops PostHog and Sentry at once; `Telemetry` keeps the answer and reads it before either starts.
+    @Published var shareUsageData: Bool {
+        didSet {
+            defaults.set(shareUsageData, forKey: Telemetry.consentKey)
+            Telemetry.shared.setConsent(shareUsageData)
+        }
+    }
+
     init(defaults: UserDefaults = AppGroup.defaults) {
         self.defaults = defaults
         hasCompletedOnboarding = defaults.bool(forKey: Keys.onboarding)
@@ -65,6 +74,7 @@ final class AppSettings: ObservableObject {
             toggles[kind] = defaults.object(forKey: kind.defaultsKey) as? Bool ?? true
         }
         notificationToggles = toggles
+        shareUsageData = defaults.object(forKey: Telemetry.consentKey) as? Bool ?? true
     }
 
     func isNotificationEnabled(_ kind: NotificationKind) -> Bool {

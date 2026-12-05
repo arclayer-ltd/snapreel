@@ -149,6 +149,8 @@ final class RecordingSaver {
 
     private func save(_ id: UUID, library: Library) async throws {
         guard let video = library.video(id) else { return }
+        let wasReady: Bool
+        if case .ready = video.state { wasReady = true } else { wasReady = false }
         let fm = FileManager.default
         let staged = library.media.staging.appendingPathComponent(video.fileName)
         let destination = library.media.videoURL(video.fileName)
@@ -193,6 +195,11 @@ final class RecordingSaver {
             video.pixelHeight = info.pixelHeight
             video.state = .ready
             video.isFinishing = true
+        }
+        // A new recording (not an edit, an import or a second pass over one already saved): its kind and a
+        // length band only.
+        if !wasReady, video.editedFrom == nil, video.kind != .imported {
+            Telemetry.track(.recordingFinished(video.kind, seconds: info.duration))
         }
         ReviewTiming.mark(id, "read")
         await finishAfterReview(id, library: library)

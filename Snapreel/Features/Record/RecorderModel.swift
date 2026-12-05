@@ -622,6 +622,7 @@ final class RecorderModel: ObservableObject {
         segmentStart = Date()
         elapsed = 0
         stage = .recording
+        Telemetry.track(.recordingStarted(mode.kind))
         Haptics.firm()
         UIApplication.shared.isIdleTimerDisabled = true
         startClock()
@@ -806,6 +807,7 @@ final class RecorderModel: ObservableObject {
 
     private func broadcastDidStart() {
         refreshBroadcast()
+        Telemetry.track(.recordingStarted(.screen))
         settings.hasSeenScreenTutorial = true
         showsTutorial = false
         if isChoosingMode {

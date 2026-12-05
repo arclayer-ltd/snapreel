@@ -11,6 +11,8 @@
 		5C0000000000000000000D02 /* SoundTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000D02 /* SoundTimeline.swift */; };
 		5C0000000000000000000001 /* SnapreelBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000002 /* SnapreelBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5C0000000000000000000002 /* SnapreelLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000007 /* SnapreelLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7C0000000000000000000001 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 7B0000000000000000000001 /* PostHog */; };
+		7C0000000000000000000002 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = 7B0000000000000000000002 /* Sentry */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -117,6 +119,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7C0000000000000000000001 /* PostHog in Frameworks */,
+				7C0000000000000000000002 /* Sentry in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -207,6 +211,8 @@
 			);
 			name = Snapreel;
 			packageProductDependencies = (
+				7B0000000000000000000001 /* PostHog */,
+				7B0000000000000000000002 /* Sentry */,
 			);
 			productName = Snapreel;
 			productReference = 5A0000000000000000000001 /* Snapreel.app */;
@@ -342,6 +348,10 @@
 			);
 			mainGroup = 5F0000000000000000000001;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7A0000000000000000000001 /* XCRemoteSwiftPackageReference "posthog-ios" */,
+				7A0000000000000000000002 /* XCRemoteSwiftPackageReference "sentry-cocoa" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5F0000000000000000000002 /* Products */;
 			projectDirPath = "";
@@ -908,6 +918,38 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		7A0000000000000000000001 /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/PostHog/posthog-ios";
+			requirement = {
+				kind = exactVersion;
+				version = 4.2.9;
+			};
+		};
+		7A0000000000000000000002 /* XCRemoteSwiftPackageReference "sentry-cocoa" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/getsentry/sentry-cocoa";
+			requirement = {
+				kind = exactVersion;
+				version = 9.36.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7B0000000000000000000001 /* PostHog */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A0000000000000000000001 /* XCRemoteSwiftPackageReference "posthog-ios" */;
+			productName = PostHog;
+		};
+		7B0000000000000000000002 /* Sentry */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A0000000000000000000002 /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
+			productName = Sentry;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 6C0000000000000000000001 /* Project object */;
 }

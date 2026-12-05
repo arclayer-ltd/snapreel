@@ -210,6 +210,34 @@ jobs:
           echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
+      # Usage analytics (PostHog) and crash reports (Sentry) keys, only into this archive's Info.plist: the repo,
+      # the simulator, test and screenshot builds never hold them, and with none set the app keeps both SDKs off.
+      # They are Actions variables (a secret of the same name also works). Values are never printed.
+      # Names: docs/telemetry/OWNER-CHECKLIST.md.
+      - name: Write telemetry keys
+        if: ${{ inputs.testflight }}
+        env:
+          POSTHOG_PROJECT_KEY: ${{ vars.POSTHOG_PROJECT_KEY || secrets.POSTHOG_PROJECT_KEY }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+          SENTRY_DSN_IOS: ${{ vars.SENTRY_DSN_IOS || secrets.SENTRY_DSN_IOS }}
+        run: |
+          PLIST=Snapreel-Info.plist
+          put() {
+            /usr/libexec/PlistBuddy -c "Delete :$1" "$PLIST" >/dev/null 2>&1 || true
+            /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$PLIST"
+          }
+          WROTE=""
+          if [ -n "$POSTHOG_PROJECT_KEY" ]; then
+            put SnapreelPostHogKey "$POSTHOG_PROJECT_KEY"
+            put SnapreelPostHogHost "${POSTHOG_HOST:-https://us.i.posthog.com}"
+            WROTE="$WROTE PostHog"
+          fi
+          if [ -n "$SENTRY_DSN_IOS" ]; then
+            put SnapreelSentryDSN "$SENTRY_DSN_IOS"
+            WROTE="$WROTE Sentry"
+          fi
+          echo "Telemetry keys in this build:${WROTE:- none (both stay off)}" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Archive (Release, distribution-signed)
         if: ${{ inputs.testflight }}
         run: |
@@ -267,6 +295,29 @@ jobs:
           tail -30 ci-out/export.log
           [ "$STATUS" = "0" ] || exit 1
           echo "Uploaded build $BUILD_NUMBER of $BUNDLE_ID" >> "$GITHUB_STEP_SUMMARY"
+
+      # Symbols so Sentry shows crash reports with function names. Skipped without the token; never holds up the
+      # TestFlight upload above.
+      - name: Upload dSYMs to Sentry
+        if: ${{ inputs.testflight }}
+        continue-on-error: true
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT_IOS }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "No SENTRY_AUTH_TOKEN, SENTRY_ORG or SENTRY_PROJECT_IOS: dSYM upload skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          set +e
+          npx --yes @sentry/cli@2 debug-files upload --include-sources build/Snapreel.xcarchive/dSYMs \
+            > ci-out/sentry-dsym.log 2>&1
+          STATUS=$?
+          set -e
+          tail -15 ci-out/sentry-dsym.log
+          [ "$STATUS" = "0" ] && echo "dSYMs uploaded to Sentry" >> "$GITHUB_STEP_SUMMARY"
+          exit $STATUS
 
       - name: Remove signing material
         if: always()
