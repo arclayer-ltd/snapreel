@@ -212,13 +212,14 @@ jobs:
 
       # Usage analytics (PostHog) and crash reports (Sentry) keys, only into this archive's Info.plist: the repo,
       # the simulator, test and screenshot builds never hold them, and with none set the app keeps both SDKs off.
-      # Values are never printed (and GitHub masks secrets). Names: docs/telemetry/OWNER-CHECKLIST.md.
+      # They are Actions variables (a secret of the same name also works). Values are never printed.
+      # Names: docs/telemetry/OWNER-CHECKLIST.md.
       - name: Write telemetry keys
         if: ${{ inputs.testflight }}
         env:
-          POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
+          POSTHOG_PROJECT_KEY: ${{ vars.POSTHOG_PROJECT_KEY || secrets.POSTHOG_PROJECT_KEY }}
           POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
-          SENTRY_DSN_IOS: ${{ secrets.SENTRY_DSN_IOS }}
+          SENTRY_DSN_IOS: ${{ vars.SENTRY_DSN_IOS || secrets.SENTRY_DSN_IOS }}
         run: |
           PLIST=Snapreel-Info.plist
           put() {
@@ -228,7 +229,7 @@ jobs:
           WROTE=""
           if [ -n "$POSTHOG_PROJECT_KEY" ]; then
             put SnapreelPostHogKey "$POSTHOG_PROJECT_KEY"
-            put SnapreelPostHogHost "${POSTHOG_HOST:-https://eu.i.posthog.com}"
+            put SnapreelPostHogHost "${POSTHOG_HOST:-https://us.i.posthog.com}"
             WROTE="$WROTE PostHog"
           fi
           if [ -n "$SENTRY_DSN_IOS" ]; then

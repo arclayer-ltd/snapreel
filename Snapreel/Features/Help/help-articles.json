@@ -353,7 +353,7 @@
         { "type": "paragraph", "text": "Recordings, titles, folders, tags, notes, reactions and transcripts are kept in Snapreel's own space on this iPhone, protected by iOS. Nothing is uploaded until you tap **Copy link**." },
         { "type": "bullets", "items": [
           "A recording you share as a link is uploaded to snapreel.video with its title and transcript, and stays there until you stop sharing it or delete your account.",
-          "Snapreel shows no ads and collects no analytics about you. Viewers of your links are counted with an anonymous cookie on the watch page, never across other sites.",
+          "Snapreel shows no ads and doesn't track you. It sends anonymous usage statistics and crash reports, never your recordings, titles or notes; turn them off in **Settings › Privacy**. Viewers of your links are counted with an anonymous cookie on the watch page, never across other sites.",
           "Transcripts are made on the device.",
           "If you back up your iPhone to iCloud or a computer, Snapreel's data is part of that backup."
         ] },

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What Snapreel is built with: Apple frameworks, SQLite, SF Symbols and its own character art.
-/// Snapreel includes no third-party code.
+/// What Snapreel is built with: Apple frameworks, SQLite, SF Symbols, its own character art, and the PostHog and
+/// Sentry SDKs for anonymous usage statistics and crash reports (Settings › Privacy turns both off).
 struct AcknowledgementsView: View {
     private struct Credit: Identifiable {
         let name: String
@@ -36,6 +36,14 @@ struct AcknowledgementsView: View {
                     creditRow(Credit(name: "SQLite",
                                      detail: "Keeps your library in order. SQLite is in the public domain, and we're grateful to its authors."))
                 }
+                SettingsGroup(title: "Usage statistics and crash reports",
+                              footnote: "Both are off when Share anonymous usage and crash data is off in Settings › Privacy.") {
+                    creditRow(Credit(name: "PostHog iOS SDK",
+                                     detail: "Anonymous usage statistics. MIT licence, © PostHog Inc. Includes PLCrashReporter (MIT licence, © Plausible Labs and Microsoft) and libwebp (BSD licence, © Google), which Snapreel doesn't use."))
+                    SettingsDivider(inset: Space.m)
+                    creditRow(Credit(name: "Sentry Cocoa SDK",
+                                     detail: "Crash and error reports. MIT licence, © Sentry."))
+                }
                 SettingsGroup(title: "Symbols") {
                     creditRow(Credit(name: "SF Symbols",
                                      detail: "Icons by Apple, used under Apple's licence for apps on its platforms."))
@@ -44,7 +52,7 @@ struct AcknowledgementsView: View {
                     creditRow(Credit(name: "Maya, Jun, Theo, Priya and Leo",
                                      detail: "Original characters drawn and animated for Snapreel."))
                 }
-                Text("Snapreel uses no third-party libraries, analytics or advertising code.")
+                Text("Snapreel uses no advertising or tracking code.")
                     .font(.srFootnote)
                     .foregroundStyle(Color.srTextSecondary)
                     .multilineTextAlignment(.center)
