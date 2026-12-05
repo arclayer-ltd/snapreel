@@ -82,6 +82,7 @@ final class AuthService: ObservableObject {
         }
         let data = try await gotrue("verify", body: Body(email: email, token: code))
         try await finishSignIn(with: data, fullName: nil)
+        Telemetry.track(.signedIn(.email))
     }
 
     // MARK: - Sign in with Apple
@@ -98,6 +99,7 @@ final class AuthService: ObservableObject {
         let data = try await gotrue("token", query: "grant_type=id_token",
                                     body: Body(id_token: identityToken, nonce: rawNonce))
         try await finishSignIn(with: data, fullName: fullName)
+        Telemetry.track(.signedIn(.apple))
     }
 
     /// A random nonce for Sign in with Apple.
@@ -190,6 +192,7 @@ final class AuthService: ObservableObject {
     /// works without a connection. Recordings stay.
     func signOut() async {
         let ending = session
+        if ending != nil { Telemetry.track(.signedOut) }
         let pushToken = PushService.shared.forgetRegistration()
         // Uploads wait and links stay with their recordings until someone else signs in (`finishSignIn`).
         clearLocal(keepsUploads: true)
@@ -258,6 +261,7 @@ final class AuthService: ObservableObject {
     }
 
     private func finishDeleting(_ outcome: Deletion) -> Deletion {
+        Telemetry.track(outcome == .deleted ? .accountDeleted : .signedOut)
         PushService.shared.forgetRegistration()
         clearLocal()
         return outcome
@@ -311,6 +315,8 @@ final class AuthService: ObservableObject {
         let next = try Self.session(from: data, fallbackEmail: nil)
         let previous = UserDefaults.standard.string(forKey: Self.lastUserKey)
         store(next)
+        // Only the Supabase user id, and only if Telemetry.identifiesSignedInUsers is turned on (it is off).
+        Telemetry.shared.signedIn(userID: next.userID)
         ended = nil
         backoff.reset()
         lastRefreshError = nil

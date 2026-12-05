@@ -164,6 +164,7 @@ final class ShareLinks: ObservableObject {
                 let created = try await APIClient.shared.createVideo(request)
                 let link = CloudLink(videoID: id, created: created, title: video.title, durationS: video.duration)
                 self.library.saveLink(link)
+                Telemetry.track(.shareLinkCreated)
                 self.creating.remove(id)
                 self.copyToPasteboard(link, video: video)
                 Haptics.success()

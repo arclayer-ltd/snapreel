@@ -74,6 +74,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     account
                     preferences
+                    privacy
                     support
                     about
                     SettingsFooter()
@@ -191,6 +192,15 @@ struct SettingsView: View {
             SettingsDivider()
             SettingsLinkRow(page: .storage, systemImage: "internaldrive.fill", title: "Storage",
                             value: Format.bytes(library.totalVideoBytes))
+        }
+    }
+
+    /// Anonymous usage analytics (PostHog) and crash reports (Sentry), both behind one switch.
+    private var privacy: some View {
+        SettingsGroup(title: "Privacy",
+                      footnote: "Which features are used and what went wrong when Snapreel crashes, with no name or email. Your recordings, titles, notes and links are never part of it.") {
+            SettingsToggleRow(systemImage: "chart.bar.fill", title: "Share anonymous usage and crash data",
+                              isOn: $settings.shareUsageData)
         }
     }
 
@@ -337,6 +347,32 @@ struct SettingsActionRow: View {
                 .padding(.vertical, 3)
         }
         .buttonStyle(SettingsRowStyle())
+    }
+}
+
+/// A row with a switch.
+struct SettingsToggleRow: View {
+    let systemImage: String
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { isOn }, set: { on in
+            Haptics.selection()
+            isOn = on
+        })) {
+            HStack(spacing: Space.s) {
+                IconTile(systemName: systemImage)
+                Text(title)
+                    .font(.srBody)
+                    .foregroundStyle(Color.srText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(Color.srRed)
+        .padding(.horizontal, Space.m)
+        .padding(.vertical, Space.xs + 3)
+        .background(Color.srSurface)
     }
 }
 

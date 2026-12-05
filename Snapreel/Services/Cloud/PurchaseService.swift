@@ -316,7 +316,9 @@ final class PurchaseService: ObservableObject {
         }
         attempt += 1
         let mine = attempt
+        Telemetry.track(.purchaseStarted(productID: productID))
         let result = await runPurchase(productID, attempt: mine)
+        Self.track(result, productID: productID)
         if attempt == mine {
             activity = nil
             ending = result
@@ -327,6 +329,18 @@ final class PurchaseService: ObservableObject {
             announceIfNeeded()
         }
         return result
+    }
+
+    /// Only how it ended, never Apple's or the server's words.
+    private static func track(_ result: PurchaseEnding, productID: String) {
+        switch result {
+        case .purchased: Telemetry.track(.purchaseCompleted(productID: productID))
+        case .cancelled: Telemetry.track(.purchaseFailed(productID: productID, outcome: .cancelled))
+        case .pending: Telemetry.track(.purchaseFailed(productID: productID, outcome: .pending))
+        case .alreadyYours: Telemetry.track(.purchaseFailed(productID: productID, outcome: .alreadyYours))
+        case .failed: Telemetry.track(.purchaseFailed(productID: productID, outcome: .failed))
+        case .none, .restored, .restoredNothing, .restoreCancelled: break
+        }
     }
 
     /// Stops waiting for an App Store that isn't answering, so the person can try again. If that

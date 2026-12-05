@@ -275,6 +275,7 @@ final class EditRenderer: ObservableObject {
     /// second recognition), and the draft and recipe are no longer needed.
     func finish(_ id: UUID, library: Library) -> Bool {
         guard let output = library.editOutput(id) else { return false }
+        Telemetry.track(.editorSaved)
         let recipe = output.recipe
         var hasTranscript = false
         if let transcript = library.transcript(for: recipe.sourceID) {

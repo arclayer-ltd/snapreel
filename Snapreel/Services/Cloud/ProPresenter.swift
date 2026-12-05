@@ -85,6 +85,7 @@ enum ProPresenter {
     /// once they're on Pro and the paywall has gone.
     static func paywall(_ reason: PaywallReason, then: (@MainActor () -> Void)? = nil) {
         guard !isShowing(paywallController) else { return }
+        Telemetry.track(.paywallShown(reason))
         let view = NavigationStack {
             PaywallView(reason: reason, continues: then != nil,
                         onClose: { dismiss(paywallController) },
