@@ -163,7 +163,7 @@ private struct UploadRow: View {
     private func fraction(_ state: LinkState) -> Double? {
         switch state {
         case .uploading(let value), .waitingForNetwork(let value): return value
-        case .preparing: return uploader.progress(for: videoID)?.prepared
+        case .preparing: return UploadText.fraction(uploader.progress(for: videoID))
         default: return nil
         }
     }
@@ -177,17 +177,15 @@ private struct UploadRow: View {
     private func label(_ state: LinkState) -> String {
         switch state {
         case .creating: return "Making the link…"
-        case .preparing:
+        case .preparing, .uploading:
+            // One percentage from Copy link to Ready, as in the share-link sheet.
             let progress = uploader.progress(for: videoID)
-            return [UploadText.preparing(progress), retryLine(progress) ?? UploadText.preparingDetail(progress)]
-                .compactMap { $0 }.joined(separator: "\n")
-        case .uploading(let value):
-            let progress = uploader.progress(for: videoID)
-            if let retry = retryLine(progress) { return "Uploading · \(Int((value * 100).rounded()))%\n" + retry }
-            return ["Uploading · \(Int((value * 100).rounded()))%", progress?.bytesLabel, progress?.timeLabel]
+            var title = UploadText.title(progress)
+            if progress == nil, case .uploading(let value) = state { title = "Uploading \(UploadText.percent(value))" }
+            return [title, retryLine(progress) ?? UploadText.detail(progress)]
                 .compactMap { $0 }.joined(separator: "\n")
         case .waitingForNetwork(let value):
-            return ["Waiting for a connection · \(Int((value * 100).rounded()))%", UploadText.waitingDetail(uploader.progress(for: videoID))]
+            return ["Waiting for a connection · \(UploadText.percent(value))", UploadText.waitingDetail(uploader.progress(for: videoID))]
                 .compactMap { $0 }.joined(separator: "\n")
         case .finishing: return "Finishing…"
         case .ready: return "Uploaded · ready to watch"

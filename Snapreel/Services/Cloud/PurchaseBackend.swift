@@ -195,7 +195,7 @@ final class LivePurchaseBackend: PurchaseBackend {
             throw PurchaseServerError.signedOut
         } catch CloudError.auth {
             throw PurchaseServerError.signedOut
-        } catch CloudError.offline {
+        } catch let error as CloudError where error.isNoAnswer {
             throw PurchaseServerError.offline
         } catch {
             throw PurchaseServerError.unavailable

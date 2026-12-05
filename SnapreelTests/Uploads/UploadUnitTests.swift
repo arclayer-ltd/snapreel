@@ -64,13 +64,13 @@ final class UploadUnitTests: XCTestCase {
     /// While preparing: the size only once it means something, and the time left once there is a pace.
     func testPreparingWords() {
         var progress = UploadProgress(prepared: 0.05, sentBytes: 224_000, totalBytes: 0, isEstimate: true)
-        XCTAssertNil(UploadText.preparingDetail(progress))
+        XCTAssertNil(UploadText.detail(progress))
         progress.preparingSecondsLeft = 200
-        XCTAssertEqual(UploadText.preparingDetail(progress), "About 3 min left")
+        XCTAssertEqual(UploadText.detail(progress), "About 3 min left")
         progress.totalBytes = 27_000_000
-        XCTAssertEqual(UploadText.preparingDetail(progress), "224 KB of about 27 MB sent · About 3 min left")
+        XCTAssertEqual(UploadText.detail(progress), "224 KB of about 27 MB sent · About 3 min left")
         progress.isPaused = true
-        XCTAssertEqual(UploadText.preparingDetail(progress), "224 KB of about 27 MB sent")
+        XCTAssertEqual(UploadText.detail(progress), "224 KB of about 27 MB sent")
     }
 
     // MARK: - Plans

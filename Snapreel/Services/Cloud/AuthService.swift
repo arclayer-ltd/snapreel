@@ -408,17 +408,36 @@ final class AuthService: ObservableObject {
         request.setValue(CloudConfig.publishableKey, forHTTPHeaderField: "apikey")
         if let bearer { request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONEncoder().encode(body)
-        do {
-            #if DEBUG
-            if let debugTransport {
-                let (data, response) = try await debugTransport(request)
-                return (response.statusCode, data)
+        // A refresh runs before most API calls after Snapreel has been idle, so it meets the same stale connection
+        // as they do (build 203). It is sent again on a new connection when it failed fast with no answer at all.
+        // Supabase accepts the same refresh token again for 10 s, so a refresh that did arrive is not lost; a slow
+        // failure (a time-out) is not repeated, since a token reused after those 10 s ends the session.
+        let repeatable = path == "token" && query == "grant_type=refresh_token"
+        let began = Date()
+        var failures = 0
+        var session = URLSession.shared
+        defer { if session !== URLSession.shared { session.finishTasksAndInvalidate() } }
+        while true {
+            do {
+                #if DEBUG
+                if let debugTransport {
+                    let (data, response) = try await debugTransport(request)
+                    return (response.statusCode, data)
+                }
+                #endif
+                let (data, response) = try await session.data(for: request)
+                return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+            } catch {
+                failures += 1
+                let elapsed = Date().timeIntervalSince(began)
+                guard repeatable, failures <= TransportRetry.pauses.count, elapsed < Self.refreshRetryWindow,
+                      TransportRetry.isWorthRetrying(error), !Task.isCancelled else {
+                    throw CloudError.from(network: error)
+                }
+                if session !== URLSession.shared { session.finishTasksAndInvalidate() }
+                session = URLSession(configuration: .ephemeral)
+                await APIClient.shared.pause(TransportRetry.pauses[failures - 1])
             }
-            #endif
-            let (data, response) = try await URLSession.shared.data(for: request)
-            return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
-        } catch {
-            throw CloudError.from(network: error)
         }
     }
 
@@ -449,6 +468,10 @@ final class AuthService: ObservableObject {
     #if DEBUG
     /// Tests: answers Supabase Auth requests instead of the network.
     var debugTransport: ((URLRequest) async throws -> (Data, HTTPURLResponse))?
+
+    /// A refresh that failed within this long of starting is sent again (see `gotrueResponse`): the last try still
+    /// starts well inside Supabase's 10 s reuse window for the old refresh token.
+    static let refreshRetryWindow: TimeInterval = 5
 
     /// Tests: signs in as `next` the way a real sign-in stores it (Keychain included), without the network.
     func debugStore(_ next: AuthSession) {
