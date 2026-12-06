@@ -463,15 +463,15 @@ final class AuthService: ObservableObject {
         return data
     }
 
+    /// A refresh that failed within this long of starting is sent again (see `gotrueResponse`): the last try still
+    /// starts well inside Supabase's 10 s reuse window for the old refresh token.
+    static let refreshRetryWindow: TimeInterval = 5
+
     // MARK: - Debug
 
     #if DEBUG
     /// Tests: answers Supabase Auth requests instead of the network.
     var debugTransport: ((URLRequest) async throws -> (Data, HTTPURLResponse))?
-
-    /// A refresh that failed within this long of starting is sent again (see `gotrueResponse`): the last try still
-    /// starts well inside Supabase's 10 s reuse window for the old refresh token.
-    static let refreshRetryWindow: TimeInterval = 5
 
     /// Tests: signs in as `next` the way a real sign-in stores it (Keychain included), without the network.
     func debugStore(_ next: AuthSession) {
